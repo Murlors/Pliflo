@@ -240,7 +240,9 @@ mod tests {
                 let pixels = std::slice::from_raw_parts(bits.cast::<u8>(), 900 * 1200 * 4);
                 assert!(
                     pixels
-                        .chunks_exact(4)
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
                         .any(|p| p[0] < 230 && p[1] < 230 && p[2] < 230),
                     "Blank page {index}"
                 );
@@ -252,7 +254,9 @@ mod tests {
                         File::create(directory.join(format!("page-{index}.ppm"))).unwrap();
                     image.write_all(b"P6\n900 1200\n255\n").unwrap();
                     let rgb: Vec<u8> = pixels
-                        .chunks_exact(4)
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
                         .flat_map(|p| [p[2], p[1], p[0]])
                         .collect();
                     image.write_all(&rgb).unwrap();

@@ -8,7 +8,7 @@ mod windows_pdf;
 #[cfg(target_os = "windows")]
 mod windows_print;
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 pub(crate) use macos_print::print_job_destination;
 use print_status::{get_print_job_status, get_printer_status};
 use serde::{Deserialize, Serialize};

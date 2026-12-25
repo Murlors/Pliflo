@@ -213,9 +213,7 @@ fn map_status(flags: u32, jobs: u32) -> PrintStatus {
         String::new()
     };
     PrintStatus {
-        state: if flags & PRINTER_STATUS_OFFLINE != 0 {
-            "stopped"
-        } else if !reasons.is_empty() {
+        state: if flags & PRINTER_STATUS_OFFLINE != 0 || !reasons.is_empty() {
             "stopped"
         } else if flags & PRINTER_STATUS_PRINTING != 0 {
             "processing"

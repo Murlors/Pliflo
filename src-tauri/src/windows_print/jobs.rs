@@ -468,7 +468,7 @@ fn submit_inner(
     #[cfg(test)] test_output: Option<TestOutput>,
 ) -> Result<SubmitResult, String> {
     ACTIVE
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
             (n < 2).then_some(n + 1)
         })
         .map_err(|_| "Print preparation is busy; wait for the current document")?;
