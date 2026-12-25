@@ -1,6 +1,34 @@
-import type { CanvasCommand } from "./protocol";
+import type { CanvasCommand, CanvasState, PaintValue } from "./protocol";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function samePaint(a: PaintValue, b: PaintValue): boolean {
+  if (a === b) return true;
+  if (typeof a === "string" || typeof b === "string") return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function sameTextState(a: CanvasState, b: CanvasState, ignoreFont: boolean): boolean {
+  if (!ignoreFont && a.font !== b.font) return false;
+  if (
+    a.alpha !== b.alpha ||
+    a.baseline !== b.baseline ||
+    a.align !== b.align ||
+    a.direction !== b.direction ||
+    a.letterSpacing !== b.letterSpacing ||
+    a.composite !== b.composite ||
+    a.shadowBlur !== b.shadowBlur ||
+    a.shadowOffsetX !== b.shadowOffsetX ||
+    a.shadowOffsetY !== b.shadowOffsetY ||
+    a.shadowColor !== b.shadowColor
+  ) {
+    return false;
+  }
+  for (let i = 0; i < 6; i += 1) {
+    if (a.matrix[i] !== b.matrix[i]) return false;
+  }
+  return samePaint(a.fill, b.fill);
+}
 
 /** 只合并同状态、连续坐标且切断 Unicode 字素的调用；不重排单词或改变字符间距。 */
 export class TextRunRecorder {
@@ -16,12 +44,6 @@ export class TextRunRecorder {
       // ZWJ/variation selector. It has no glyph of its own: retain the preceding
       // run's font so the following character can form the original grapheme.
       const joinerOnly = width === 0 && /^(?:\u200d|\ufe0e|\ufe0f)+$/u.test(text);
-      const sameState =
-        previous &&
-        (JSON.stringify(previous.command.state) === JSON.stringify(state) ||
-          (joinerOnly &&
-            JSON.stringify({ ...previous.command.state, font: "" }) ===
-              JSON.stringify({ ...state, font: "" })));
       if (
         previous &&
         text &&
@@ -31,7 +53,7 @@ export class TextRunRecorder {
         state.direction !== "rtl" &&
         previous.command.args[2] === y &&
         Math.abs(previous.command.args[1] + previous.width - x) < 0.01 &&
-        sameState
+        sameTextState(previous.command.state, state, joinerOnly)
       ) {
         const joined = previous.command.args[0] + text;
         const boundary = previous.command.args[0].length;

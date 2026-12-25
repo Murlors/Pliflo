@@ -7,6 +7,7 @@ import {
   type CanvasOperation,
   type CanvasCommand,
 } from "../src/protocol";
+import { cropAndTranslateCommands } from "../src/recorder";
 import { TextRunRecorder } from "../src/text";
 
 function state(): CanvasState {
@@ -69,6 +70,7 @@ describe("Canvas wire commands", () => {
     bezierCurveTo: [1, 2, 3, 4, 5, 6],
     quadraticCurveTo: [1, 2, 3, 4],
     rect: [1, 2, 3, 4],
+    roundRect: [1, 2, 3, 4, 2, 2, 2, 2, 2, 2, 2, 2],
     arc: [1, 2, 3, 4, 5],
     arcTo: [1, 2, 3, 4, 5],
     ellipse: [1, 2, 3, 4, 5, 6, 7],
@@ -103,6 +105,22 @@ describe("Canvas wire commands", () => {
     expect(canvasCommand("clip", [{}, "evenodd"], state()).args).toEqual([{}, "evenodd"]);
     const unsupported = { ...state(), fill: {}, composite: "multiply" as const, shadowBlur: 5 };
     expect(canvasCommand("fill", [], unsupported).state).toEqual(unsupported);
+    const linear = {
+      ...state(),
+      fill: {
+        kind: "linear" as const,
+        x0: 0,
+        y0: 0,
+        x1: 100,
+        y1: 0,
+        stops: [
+          { offset: 0, color: "#000000" },
+          { offset: 1, color: "rgba(255, 0, 0, 0.5)" },
+        ],
+      },
+      letterSpacing: 0.75,
+    };
+    expect(canvasCommand("fillRect", [0, 0, 100, 20], linear).state).toEqual(linear);
   });
   it("fails on unknown operations, malformed tuples and nonserializable numbers", () => {
     const invalid: [string, unknown[]][] = [
@@ -193,5 +211,54 @@ describe("Unicode grapheme recording", () => {
     recorder.append(commands, canvasCommand("fillRect", [0, 0, 1, 1], state()));
     recorder.append(commands, text("\u0301", 6), 0);
     expect(commands).toHaveLength(4);
+  });
+});
+
+describe("page crop and header removal", () => {
+  it("drops disjoint header clip groups and corner strokes while preserving balanced save/restore", () => {
+    const base = state();
+    const commands: CanvasCommand[] = [
+      // Top-left header box + standalone corner divider stroke
+      canvasCommand("fillRect", [0, 0, 50, 30], base),
+      canvasCommand("beginPath", [], base),
+      canvasCommand("moveTo", [50, 0], base),
+      canvasCommand("lineTo", [50, 30], base),
+      canvasCommand("stroke", [], base),
+      // Disjoint column header clip group (contains ghost text "A")
+      canvasCommand("save", [], base),
+      canvasCommand("beginPath", [], base),
+      canvasCommand("rect", [50, 0, 200, 30], base),
+      canvasCommand("clip", [], base),
+      canvasCommand("fillText", ["A", 120, 20], base),
+      canvasCommand("restore", [], base),
+      // In-bounds spreadsheet cell group (contains real cell text "Revenue")
+      canvasCommand("save", [], base),
+      canvasCommand("beginPath", [], base),
+      canvasCommand("rect", [50, 30, 200, 120], base),
+      canvasCommand("clip", [], base),
+      canvasCommand("fillText", ["Revenue", 60, 55], base),
+      canvasCommand("restore", [], base),
+    ];
+
+    const cropped = cropAndTranslateCommands(commands, 48, {
+      x: 50,
+      y: 30,
+      width: 200,
+      height: 120,
+      outputWidth: 400,
+      outputHeight: 300,
+    });
+
+    const texts = cropped.filter((cmd) => cmd.op === "fillText").map((cmd) => cmd.args[0]);
+    expect(texts).toEqual(["Revenue"]);
+
+    const saves = cropped.filter((cmd) => cmd.op === "save").length;
+    const restores = cropped.filter((cmd) => cmd.op === "restore").length;
+    expect(saves).toBe(restores);
+    expect(saves).toBe(2); // outer clip save + cell save
+
+    const revenueCmd = cropped.find((cmd) => cmd.op === "fillText")!;
+    // Translated by (marginPx - crop.x, marginPx - crop.y) = (-2, +18)
+    expect(revenueCmd.state?.matrix).toEqual([1, 0, 0, 1, -2, 18]);
   });
 });

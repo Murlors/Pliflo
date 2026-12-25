@@ -3,7 +3,7 @@
 `@pliflo/canvas-recorder` is a private Bun workspace package with no runtime
 dependencies. It records Canvas 2D operations and encodes CCP1 pages with binary
 PNG assets, or CCP2 pages with additional binary font resources, for
-`crates/cairo-replay`.
+`crates/pdf-replay`.
 
 Import it in the WebView, create a document-owned canvas, call
 `recordCanvas(canvas)`, draw using the normal Canvas API, then await
@@ -14,7 +14,7 @@ The recorder captures resolved text direction and joins adjacent, identically
 styled draw calls only when their positions are contiguous and their boundary
 splits a Unicode grapheme. Ordinary text, positioned spacing, and intervening
 drawing operations remain separate.
-Pliflo's `src/lib/cairo.ts` owns canvas cleanup.
+Pliflo's `src/lib/canvas-pdf.ts` owns canvas cleanup.
 Call `releaseCanvas(canvas)` in a `finally` block after `encodePage` settles.
 It restores original context methods, drops recorded commands/image promises and
 resets the backing canvas size. A released canvas must be recorded again before
