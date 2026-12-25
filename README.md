@@ -40,9 +40,10 @@ Download the appropriate package from [GitHub Releases](https://github.com/Murlo
   downloads WebView2 if missing; the portable app requires it to be installed.
 
 Open the DMG and drag Pliflo into Applications. Configure your printer in macOS
-before using the app. The v1.3.0 release packages declare macOS 15.0 as their
-minimum version; consult each release for its actual requirement. Builds are
-ad-hoc signed and not notarized unless release signing is configured.
+before using the app. Starting with v2.0.0, release packages bundle zero
+external dynamic libraries and declare macOS 11.0 as their minimum version;
+consult each release for its actual requirement. Builds are ad-hoc signed and
+not notarized unless release signing is configured.
 
 ## What Pliflo does
 

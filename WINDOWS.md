@@ -1,7 +1,7 @@
 # Windows implementation and validation
 
 Windows 11 x64 is an experimental preview target. macOS remains the supported platform.
-Release v1.3.0 distributes the Windows preview alongside the macOS packages.
+Releases starting from v1.3.0 distribute the Windows preview alongside the macOS packages.
 The PDFium/GDI backend has passed an initial authorized Microsoft Print to PDF test; physical printer output is not yet validated. Compilation, app startup,
 document conversion, discovery, spooler acceptance and physical output are separate
 acceptance gates. Do not infer one from another. No real or virtual printer may be
