@@ -121,6 +121,6 @@ Update the relevant documents when behavior or architecture changes. Keep agent 
 - Prefer focused commits and Chinese Conventional Commit messages that describe the actual diff.
 - Write public release titles, release notes and annotated tag messages in English. Commit messages remain Chinese Conventional Commits.
 - Use `vp run desktop:build` for packaging: on macOS it verifies zero non-system dylibs, derives the minimum macOS version from the binary, bundles third-party notices and verifies codesigning; on Windows it packages pinned PDFium and notices into NSIS and portable EXEs. Report the actual minimum OS without claiming unverified older-system compatibility. Bare `tauri build` skips notice bundling and verification.
-- Tags matching `v*` trigger `.github/workflows/release.yml`, which builds separate Apple Silicon and Intel packages and publishes a GitHub Release.
+- Tags matching `v*` trigger `.github/workflows/release.yml`, which builds separate macOS (Apple Silicon & Intel) and Windows x64 packages and uploads them to a draft GitHub Release.
 - Keep automatic CI limited to release builds. Run routine checks locally; do not add branch/PR check workflows or background cache-warming jobs without an explicit request.
 - Do not rewrite an already published release tag just to include later documentation changes. Use a new version/tag when a new release is intended.

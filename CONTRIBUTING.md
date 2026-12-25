@@ -59,25 +59,23 @@ application memory usage. These checks never submit or cancel print jobs.
   successful system submission with confirmed physical output.
 - Keep README setup, commands and limitations aligned in both languages. Preserve
   the original notices in imported modules and update license metadata when needed.
-- A `v*` tag starts macOS release builds for Apple Silicon and Intel. Update
+- A `v*` tag starts macOS (Apple Silicon & Intel) and Windows x64 release builds. Update
   `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and the root
   Cargo lockfile consistently before tagging. Release builds run checks before
-  uploading DMGs; never move a published tag to another commit.
+  uploading DMGs and Windows EXEs; never move a published tag to another commit.
 - Use `vp run desktop:build`, not bare `tauri build`, to package native libraries
   and notices. Local builds may require a newer macOS version than release builds.
 - The release workflow can also be dispatched manually on a branch to validate
-  both macOS architectures without uploading release assets or creating a tag.
+  macOS and Windows builds without uploading release assets or creating a tag.
 - Before choosing a release version or creating its tag, run that manual build
-  and confirm both architectures pass. Fix failures on the branch first.
+  and confirm all architectures pass. Fix failures on the branch first.
 - Tag builds upload packages to a draft release. Publish the draft only after
-  both jobs succeed, both DMGs are uploaded and the English release notes are
+  all jobs succeed, all DMGs and EXEs are uploaded and the English release notes are
   reviewed. Remove abandoned drafts without deleting tags, commits or build
   records; do not move published tags to retry a release.
-- Windows preview assets are built locally from the release commit with the
-  documented MSVC dependencies and `vp run desktop:build`. Verify conversion and
-  cleanup without printing, upload both EXEs to the same draft, and clearly label
-  Windows as experimental. Do not publish stale binaries from an earlier version.
-  Include SHA-256 checksums for the final DMG and EXE assets.
+- Windows builds remain experimental preview assets until physical printer
+  output is validated; clearly label Windows as experimental in release notes
+  and include SHA-256 checksums for the final DMG and EXE assets.
 
 Project code uses [MIT](LICENSE); third-party notices remain in effect as described
 in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
