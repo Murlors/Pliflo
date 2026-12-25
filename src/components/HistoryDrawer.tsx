@@ -74,7 +74,10 @@ export function HistoryDrawer({
                   <summary className="flex min-h-10 items-center gap-2.5">
                     <FileText size={15} className="shrink-0 text-muted" aria-hidden="true" />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <strong className="truncate text-[13px] font-medium text-ink">
+                      <strong
+                        className="truncate text-[13px] font-medium text-ink"
+                        title={item.name}
+                      >
                         {item.name}
                       </strong>
                       <small className="text-xs tabular-nums text-muted">

@@ -193,7 +193,7 @@ export function PdfPreviewPanel({
       <div className="flex min-h-10 shrink-0 items-center justify-between gap-3 px-2 pb-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 min-w-0">
-            <h1 className="m-0 truncate text-[15px] font-semibold text-ink">
+            <h1 className="m-0 truncate text-[15px] font-semibold text-ink" title={selected?.name}>
               {selected?.name ?? labels.noDocument}
             </h1>
             {selected && (

@@ -205,7 +205,10 @@ export function QueuePanel({
                         <FormatIcon format={item.format} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <strong className="block truncate text-[13px] font-medium text-ink">
+                        <strong
+                          className="block truncate text-[13px] font-medium text-ink"
+                          title={item.name}
+                        >
                           {item.name}
                         </strong>
                         <span className="mt-0.5 flex h-5 min-w-0 items-center gap-1.5 text-xs tabular-nums text-muted">
@@ -289,7 +292,10 @@ export function QueuePanel({
                         <FormatIcon format={item.format} />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <strong className="block truncate text-[13px] font-medium text-ink">
+                        <strong
+                          className="block truncate text-[13px] font-medium text-ink"
+                          title={item.name}
+                        >
                           {item.name}
                         </strong>
                         <span

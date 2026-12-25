@@ -1035,7 +1035,9 @@ export function PrintSettingsPanel({
             >
               <span className="flex min-w-0 items-center gap-1.5 truncate">
                 <StatusIcon state={item.state} />
-                <span className="truncate">{item.name}</span>
+                <span className="truncate" title={item.name}>
+                  {item.name}
+                </span>
               </span>
               <span className="shrink-0 font-medium text-status-err">{labels.cancel}</span>
             </button>
