@@ -231,9 +231,10 @@ fn device(name: &str, settings: &PrintSettings, landscape: bool) -> Result<Dc, S
         mode.Anonymous1.Anonymous1.dmOrientation = if landscape { 2 } else { 1 };
         mode.Anonymous1.Anonymous1.dmCopies = settings.copies as i16;
         mode.Anonymous1.Anonymous1.dmScale = 100;
+        let expected_collate = if settings.collate { 1 } else { 0 };
         if settings.copies > 1 {
             mode.dmFields |= DM_COLLATE;
-            mode.dmCollate = 1;
+            mode.dmCollate = expected_collate;
         }
         let duplex = match settings.duplex.as_str() {
             "long" => 2,
@@ -272,7 +273,7 @@ fn device(name: &str, settings: &PrintSettings, landscape: bool) -> Result<Dc, S
             // Grayscale is also enforced by PDFium; some color drivers (including
             // Print to PDF) refuse dmColor=MONOCHROME despite accepting the page.
             || (settings.color == "color" && mode.dmColor != 2)
-            || (settings.copies > 1 && mode.dmCollate != 1)
+            || (settings.copies > 1 && mode.dmCollate != expected_collate)
             || tray.is_some_and(|t| mode.Anonymous1.Anonymous1.dmDefaultSource != t)
         {
             return Err(format!("Printer driver changed requested settings; submission stopped (paper={}, orientation={}, copies={}, scale={}, duplex={}, color={}, collate={})", mode.Anonymous1.Anonymous1.dmPaperSize, mode.Anonymous1.Anonymous1.dmOrientation, mode.Anonymous1.Anonymous1.dmCopies, mode.Anonymous1.Anonymous1.dmScale, mode.dmDuplex, mode.dmColor, mode.dmCollate));

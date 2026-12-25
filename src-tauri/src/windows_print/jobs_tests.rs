@@ -49,6 +49,7 @@ fn driver_failure_stops_remaining_pages_and_end_document() {
 fn settings() -> PrintSettings {
     PrintSettings {
         copies: 1,
+        collate: true,
         duplex: "none".into(),
         color: "auto".into(),
         orientation: "auto".into(),

@@ -1,7 +1,7 @@
 use std::{env, fs::File, io::BufReader, path::PathBuf, process::ExitCode};
 
 use anyhow::{Context, Result};
-use canvas_cairo_replay::{render_file, RenderOptions};
+use canvas_pdf_replay::{render_file, RenderOptions};
 
 fn run(input: PathBuf, output: PathBuf) -> Result<()> {
     let mut options = RenderOptions {
@@ -35,7 +35,7 @@ fn run(input: PathBuf, output: PathBuf) -> Result<()> {
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
     if args.len() != 2 {
-        eprintln!("Usage: canvas-cairo-pdf commands.json output.pdf");
+        eprintln!("Usage: canvas-pdf-replay commands.json output.pdf");
         return ExitCode::from(2);
     }
     let output = PathBuf::from(&args[1]);

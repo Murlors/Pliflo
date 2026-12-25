@@ -1,12 +1,18 @@
 [workspace]
-members = ["src-tauri", "crates/cairo-replay"]
+members = ["src-tauri", "crates/pdf-replay"]
 resolver = "2"
 
 [workspace.dependencies]
+anyhow = "1"
+krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
+parley = { version = "0.14.0", features = ["system", "complex-scripts"] }
+pulldown-cmark = { version = "0.13.6", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# 仅读取 PDF 页数；保留并行解析，不引入未使用的日期类型适配。
+# Windows/测试用于读取 PDF 页数；macOS 主路径使用 CoreGraphics，不加载整份 PDF 进内存。
 lopdf = { version = "0.45", default-features = false, features = ["rayon"] }
 
 [profile.release]
 strip = "symbols"
+lto = "thin"
+codegen-units = 1

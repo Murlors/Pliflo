@@ -1,13 +1,17 @@
+#[cfg(any(target_os = "macos", test))]
+mod macos_print;
+mod native_docs;
+mod print_status;
 mod vector_pdf;
 #[cfg(target_os = "windows")]
 mod windows_pdf;
 #[cfg(target_os = "windows")]
 mod windows_print;
-use serde::{Deserialize, Serialize};
-mod print_status;
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) use macos_print::print_job_destination;
 use print_status::{get_print_job_status, get_printer_status};
-#[cfg(target_os = "macos")]
-use std::process::Command;
+use serde::{Deserialize, Serialize};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -28,52 +32,58 @@ struct PdfInfo {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct PrinterInfo {
-    name: String,
-    is_default: bool,
-    state: String,
+pub(crate) struct PrinterInfo {
+    pub name: String,
+    pub is_default: bool,
+    pub state: String,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct PrinterOption {
-    value: String,
-    label: String,
-    is_default: bool,
+pub(crate) struct PrinterOption {
+    pub value: String,
+    pub label: String,
+    pub is_default: bool,
 }
 
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
-struct PrinterCapabilities {
-    media: Vec<PrinterOption>,
-    trays: Vec<PrinterOption>,
-    qualities: Vec<PrinterOption>,
-    supports_duplex: bool,
-    supports_color: bool,
+pub(crate) struct PrinterCapabilities {
+    pub media: Vec<PrinterOption>,
+    pub trays: Vec<PrinterOption>,
+    pub qualities: Vec<PrinterOption>,
+    pub supports_duplex: bool,
+    pub supports_color: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct PrintSettings {
-    copies: u32,
-    duplex: String,
-    color: String,
-    orientation: String,
-    media: String,
-    scale: String,
-    page_range: String,
-    pages_per_sheet: u8,
-    reverse: bool,
-    page_set: String,
-    tray: String,
-    quality: String,
+pub(crate) struct PrintSettings {
+    pub copies: u32,
+    #[serde(default = "default_true")]
+    pub collate: bool,
+    pub duplex: String,
+    pub color: String,
+    pub orientation: String,
+    pub media: String,
+    pub scale: String,
+    pub page_range: String,
+    pub pages_per_sheet: u8,
+    pub reverse: bool,
+    pub page_set: String,
+    pub tray: String,
+    pub quality: String,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct SubmitResult {
-    job_id: String,
-    raw: String,
+pub(crate) struct SubmitResult {
+    pub job_id: String,
+    pub raw: String,
 }
 
 #[derive(Serialize)]
@@ -86,11 +96,11 @@ struct FileInfo {
     inspection_error: Option<String>,
 }
 
-fn rendered_root() -> PathBuf {
+pub(crate) fn rendered_root() -> PathBuf {
     std::env::temp_dir().join("pliflo-rendered")
 }
 
-fn create_rendered_dir() -> Result<PathBuf, String> {
+pub(crate) fn create_rendered_dir() -> Result<PathBuf, String> {
     let root = rendered_root();
     fs::create_dir_all(&root).map_err(|error| format!("Cannot create render cache: {error}"))?;
     let nanos = SystemTime::now()
@@ -103,8 +113,7 @@ fn create_rendered_dir() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-#[tauri::command]
-fn inspect_files(paths: Vec<String>) -> Result<Vec<FileInfo>, String> {
+fn inspect_files_sync(paths: Vec<String>) -> Result<Vec<FileInfo>, String> {
     paths
         .into_iter()
         .map(|path| {
@@ -134,18 +143,31 @@ fn inspect_files(paths: Vec<String>) -> Result<Vec<FileInfo>, String> {
 }
 
 #[tauri::command]
-fn read_local_file(path: String) -> Result<tauri::ipc::Response, String> {
-    let file_path = Path::new(&path);
+async fn inspect_files(paths: Vec<String>) -> Result<Vec<FileInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || inspect_files_sync(paths))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn read_local_file_sync(path: &str) -> Result<Vec<u8>, String> {
+    let file_path = Path::new(path);
     let metadata =
         fs::metadata(file_path).map_err(|error| format!("Cannot read {path}: {error}"))?;
     if !metadata.is_file() {
         return Err(format!("Not a file: {path}"));
     }
-    let bytes = fs::read(file_path).map_err(|error| format!("Cannot read {path}: {error}"))?;
+    fs::read(file_path).map_err(|error| format!("Cannot read {path}: {error}"))
+}
+
+#[tauri::command]
+async fn read_local_file(path: String) -> Result<tauri::ipc::Response, String> {
+    let bytes = tauri::async_runtime::spawn_blocking(move || read_local_file_sync(&path))
+        .await
+        .map_err(|e| e.to_string())??;
     Ok(tauri::ipc::Response::new(bytes))
 }
 
-fn checked_render_session(session: &str) -> Result<PathBuf, String> {
+pub(crate) fn checked_render_session(session: &str) -> Result<PathBuf, String> {
     let root = rendered_root();
     let canonical_root = root
         .canonicalize()
@@ -164,7 +186,10 @@ fn begin_printable_pdf() -> Result<String, String> {
     Ok(create_rendered_dir()?.to_string_lossy().to_string())
 }
 
-fn request_header<'a>(request: &'a tauri::ipc::Request<'_>, name: &str) -> Result<&'a str, String> {
+pub(crate) fn request_header<'a>(
+    request: &'a tauri::ipc::Request<'_>,
+    name: &str,
+) -> Result<&'a str, String> {
     request
         .headers()
         .get(name)
@@ -173,7 +198,10 @@ fn request_header<'a>(request: &'a tauri::ipc::Request<'_>, name: &str) -> Resul
         .map_err(|_| format!("Invalid render page header: {name}"))
 }
 
-fn parsed_request_header<T>(request: &tauri::ipc::Request<'_>, name: &str) -> Result<T, String>
+pub(crate) fn parsed_request_header<T>(
+    request: &tauri::ipc::Request<'_>,
+    name: &str,
+) -> Result<T, String>
 where
     T: std::str::FromStr,
 {
@@ -199,8 +227,7 @@ fn cleanup_printable_pdf(path: String) -> Result<(), String> {
         return Ok(());
     }
     let session = checked_render_session(parent.to_str().ok_or("Invalid artifact path")?)?;
-    // Windows may refuse deletion while a viewer holds the file. Surface the error
-    // rather than claiming cleanup succeeded; a later cleanup can retry.
+    // Windows 下预览占用文件时会拒绝删除，直接返回错误以便上层有限次重试。
     fs::remove_dir_all(session).map_err(|error| format!("Cannot remove render session: {error}"))
 }
 
@@ -226,142 +253,7 @@ fn cleanup_stale_printable_pdfs() -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
-fn command_output(program: &str, args: &[&str]) -> Result<String, String> {
-    let output = Command::new(program)
-        .args(args)
-        .output()
-        .map_err(|error| format!("Could not run {program}: {error}"))?;
-    if !output.status.success() {
-        let error = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(if error.is_empty() {
-            format!("{program} exited with {}", output.status)
-        } else {
-            error
-        });
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn parse_print_job_id(raw: &str) -> Option<String> {
-    raw.split(|char: char| {
-        !char.is_ascii_alphanumeric() && char != '-' && char != '_' && char != '.'
-    })
-    .find(|part| {
-        part.rsplit_once('-').is_some_and(|(prefix, suffix)| {
-            !prefix.is_empty()
-                && !suffix.is_empty()
-                && suffix.chars().all(|char| char.is_ascii_digit())
-        })
-    })
-    .map(ToOwned::to_owned)
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn print_job_destination(job_id: &str) -> Option<&str> {
-    let (destination, sequence) = job_id.rsplit_once('-')?;
-    (!destination.is_empty()
-        && !sequence.is_empty()
-        && sequence.chars().all(|char| char.is_ascii_digit()))
-    .then_some(destination)
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn parse_default_destination<'a>(raw: &str, destinations: &'a [&str]) -> Option<&'a str> {
-    let output = raw.trim();
-    let separator = output
-        .char_indices()
-        .filter(|(_, character)| matches!(character, ':' | '：'))
-        .map(|(index, character)| index + character.len_utf8())
-        .next_back()?;
-    let candidate = output[separator..].trim();
-    destinations
-        .iter()
-        .copied()
-        .find(|destination| *destination == candidate)
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn supports_duplex(options: &[PrinterOption]) -> bool {
-    options.iter().any(|option| {
-        let value = option.value.to_ascii_lowercase();
-        value.contains("duplex") || value.starts_with("two-sided") || value.starts_with("two_sided")
-    })
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn supports_color(options: &[PrinterOption]) -> bool {
-    options.iter().any(|option| {
-        let value = option.value.to_ascii_lowercase();
-        value.contains("color") || value.contains("rgb") || value.contains("cmy")
-    })
-}
-
-#[cfg(target_os = "macos")]
-fn parse_printer_options(output: &str) -> Vec<(String, Vec<PrinterOption>)> {
-    output.lines().filter_map(parse_printer_option).collect()
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn find_printer_option<'a>(
-    groups: &'a [(String, Vec<PrinterOption>)],
-    keys: &[&str],
-) -> Option<(&'a str, &'a [PrinterOption])> {
-    groups.iter().find_map(|(key, options)| {
-        keys.iter()
-            .any(|candidate| key.eq_ignore_ascii_case(candidate))
-            .then_some((key.as_str(), options.as_slice()))
-    })
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn find_option_value<'a>(options: &'a [PrinterOption], candidates: &[&str]) -> Option<&'a str> {
-    options.iter().find_map(|option| {
-        candidates
-            .iter()
-            .any(|candidate| option.value.eq_ignore_ascii_case(candidate))
-            .then_some(option.value.as_str())
-    })
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn printer_assignment(key: &str, value: &str) -> String {
-    format!("{key}={value}")
-}
-
-/// 驱动与标准 IPP 参数保持一致，显式单面不能依赖打印机默认值。
-#[cfg(any(target_os = "macos", test))]
-fn duplex_assignments(
-    groups: &[(String, Vec<PrinterOption>)],
-    mode: &str,
-) -> Result<Vec<String>, String> {
-    let (candidates, standard) = match mode {
-        "long" => (
-            &["DuplexNoTumble", "two-sided-long-edge"][..],
-            "sides=two-sided-long-edge",
-        ),
-        "short" => (
-            &["DuplexTumble", "two-sided-short-edge"][..],
-            "sides=two-sided-short-edge",
-        ),
-        "none" => (&["None", "one-sided"][..], "sides=one-sided"),
-        _ => return Err("Invalid duplex mode".into()),
-    };
-    let mut assignments = Vec::new();
-    if let Some((key, options)) = find_printer_option(groups, &["Duplex", "sides", "print-sides"]) {
-        let value = find_option_value(options, candidates)
-            .ok_or("The selected duplex mode is not supported by this printer.")?;
-        let driver = printer_assignment(key, value);
-        if driver != standard {
-            assignments.push(driver);
-        }
-    }
-    assignments.push(standard.into());
-    Ok(assignments)
-}
-
-fn normalize_page_range(raw: &str) -> Result<Option<String>, String> {
+pub(crate) fn normalize_page_range(raw: &str) -> Result<Option<String>, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Ok(None);
@@ -404,8 +296,88 @@ fn normalize_page_range(raw: &str) -> Result<Option<String>, String> {
     Ok(Some(normalized.join(",")))
 }
 
-#[tauri::command]
-fn inspect_pdfs(paths: Vec<String>) -> Result<Vec<PdfInfo>, String> {
+/// macOS 上直接通过 CoreGraphics 读取 PDF 页数与加密状态，避免将整份大 PDF 载入内存。
+#[cfg(target_os = "macos")]
+fn count_pdf_pages(file_path: &Path) -> Result<usize, String> {
+    use std::ffi::c_void;
+    use std::os::unix::ffi::OsStrExt;
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFURLCreateFromFileSystemRepresentation(
+            allocator: *const c_void,
+            buffer: *const u8,
+            buf_len: isize,
+            is_directory: u8,
+        ) -> *const c_void;
+        fn CFRelease(cf: *const c_void);
+    }
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGPDFDocumentCreateWithURL(url: *const c_void) -> *const c_void;
+        fn CGPDFDocumentRelease(doc: *const c_void);
+        fn CGPDFDocumentIsEncrypted(doc: *const c_void) -> u8;
+        fn CGPDFDocumentIsUnlocked(doc: *const c_void) -> u8;
+        fn CGPDFDocumentGetNumberOfPages(doc: *const c_void) -> usize;
+    }
+
+    let path_bytes = file_path.as_os_str().as_bytes();
+    let url = unsafe {
+        CFURLCreateFromFileSystemRepresentation(
+            std::ptr::null(),
+            path_bytes.as_ptr(),
+            path_bytes.len() as isize,
+            0,
+        )
+    };
+    if url.is_null() {
+        return Err(format!("Cannot parse PDF {}", file_path.display()));
+    }
+    let doc = unsafe { CGPDFDocumentCreateWithURL(url) };
+    unsafe { CFRelease(url) };
+    if doc.is_null() {
+        return Err(format!("Cannot parse PDF {}", file_path.display()));
+    }
+    let encrypted = unsafe { CGPDFDocumentIsEncrypted(doc) != 0 };
+    let unlocked = unsafe { CGPDFDocumentIsUnlocked(doc) != 0 };
+    let count = unsafe { CGPDFDocumentGetNumberOfPages(doc) };
+    unsafe { CGPDFDocumentRelease(doc) };
+    if encrypted && !unlocked {
+        return Err(format!(
+            "Password-protected PDF is not supported: {}",
+            file_path.display()
+        ));
+    }
+    if count == 0 {
+        return Err(format!(
+            "PDF has no readable pages: {}",
+            file_path.display()
+        ));
+    }
+    Ok(count)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn count_pdf_pages(file_path: &Path) -> Result<usize, String> {
+    let document = lopdf::Document::load(file_path)
+        .map_err(|error| format!("Cannot parse PDF {}: {error}", file_path.display()))?;
+    if document.is_encrypted() {
+        return Err(format!(
+            "Password-protected PDF is not supported: {}",
+            file_path.display()
+        ));
+    }
+    let count = document.get_pages().len();
+    if count == 0 {
+        return Err(format!(
+            "PDF has no readable pages: {}",
+            file_path.display()
+        ));
+    }
+    Ok(count)
+}
+
+fn inspect_pdfs_sync(paths: Vec<String>) -> Result<Vec<PdfInfo>, String> {
     paths
         .into_iter()
         .map(|path| {
@@ -420,16 +392,7 @@ fn inspect_pdfs(paths: Vec<String>) -> Result<Vec<PdfInfo>, String> {
             }
             let metadata =
                 fs::metadata(file_path).map_err(|error| format!("Cannot read {path}: {error}"))?;
-            let document = lopdf::Document::load(file_path)
-                .map_err(|error| format!("Cannot parse PDF {path}: {error}"))?;
-            if document.is_encrypted() {
-                return Err(format!("Password-protected PDF is not supported: {path}"));
-            }
-            let count = document.get_pages().len();
-            if count == 0 {
-                return Err(format!("PDF has no readable pages: {path}"));
-            }
-            let pages = Some(count);
+            let count = count_pdf_pages(file_path)?;
             let name = file_path
                 .file_name()
                 .and_then(|name| name.to_str())
@@ -439,36 +402,25 @@ fn inspect_pdfs(paths: Vec<String>) -> Result<Vec<PdfInfo>, String> {
                 path,
                 name,
                 size_bytes: metadata.len(),
-                pages,
+                pages: Some(count),
             })
         })
         .collect()
 }
 
+#[tauri::command]
+async fn inspect_pdfs(paths: Vec<String>) -> Result<Vec<PdfInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || inspect_pdfs_sync(paths))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[cfg(target_os = "macos")]
 #[tauri::command]
-fn list_printers() -> Result<Vec<PrinterInfo>, String> {
-    // `lpstat -p/-d` localizes its prose, so parsing English prefixes breaks on
-    // non-English macOS installations. `-e` emits one destination name per line.
-    let destinations = command_output("lpstat", &["-e"])?;
-    let default_listing = command_output("lpstat", &["-d"]).unwrap_or_default();
-    let names: Vec<&str> = destinations
-        .lines()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .collect();
-    let default_destination = parse_default_destination(&default_listing, &names);
-
-    Ok(names
-        .iter()
-        .copied()
-        .map(|name| PrinterInfo {
-            name: name.to_string(),
-            is_default: default_destination == Some(name),
-            // `lpstat -e` confirms a configured destination, not live device readiness.
-            state: "detected".to_string(),
-        })
-        .collect())
+async fn list_printers() -> Result<Vec<PrinterInfo>, String> {
+    tauri::async_runtime::spawn_blocking(macos_print::list)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(target_os = "windows")]
@@ -485,96 +437,12 @@ fn list_printers() -> Result<Vec<PrinterInfo>, String> {
     Err("Printer discovery is implemented for macOS in this release.".to_string())
 }
 
-#[cfg(any(target_os = "macos", test))]
-fn parse_printer_option(line: &str) -> Option<(String, Vec<PrinterOption>)> {
-    let (heading, values) = line.split_once(':')?;
-    let key = heading.split('/').next()?.trim().to_string();
-    let raw_tokens: Vec<&str> = values.split_whitespace().collect();
-    let has_labeled_choices = raw_tokens
-        .iter()
-        .any(|token| token.trim_start_matches('*').contains('/'));
-
-    if !has_labeled_choices {
-        let options = raw_tokens
-            .into_iter()
-            .filter_map(|token| {
-                let is_default = token.starts_with('*');
-                let value = token.trim_start_matches('*');
-                (!value.is_empty()).then(|| PrinterOption {
-                    value: value.to_string(),
-                    label: value.replace('_', " "),
-                    is_default,
-                })
-            })
-            .collect::<Vec<_>>();
-        return (!options.is_empty()).then_some((key, options));
-    }
-
-    let mut options = Vec::new();
-    let mut current: Option<PrinterOption> = None;
-
-    for token in raw_tokens {
-        let starts_choice = token.trim_start_matches('*').contains('/');
-        if starts_choice {
-            if let Some(option) = current.take() {
-                options.push(option);
-            }
-            let is_default = token.starts_with('*');
-            let raw = token.trim_start_matches('*');
-            let (value, label) = raw.split_once('/')?;
-            if !value.is_empty() {
-                current = Some(PrinterOption {
-                    value: value.to_string(),
-                    label: label.replace('_', " "),
-                    is_default,
-                });
-            }
-        } else if let Some(option) = current.as_mut() {
-            if !option.label.is_empty() {
-                option.label.push(' ');
-            }
-            option.label.push_str(&token.replace('_', " "));
-        }
-    }
-    if let Some(option) = current {
-        options.push(option);
-    }
-
-    if options.is_empty() {
-        return None;
-    }
-    Some((key, options))
-}
-
 #[cfg(target_os = "macos")]
 #[tauri::command]
-fn get_printer_capabilities(printer: String) -> Result<PrinterCapabilities, String> {
-    let output = command_output("lpoptions", &["-p", printer.as_str(), "-l"])?;
-    let mut capabilities = PrinterCapabilities::default();
-
-    for (key, options) in parse_printer_options(&output) {
-        if key.eq_ignore_ascii_case("PageSize") || key.eq_ignore_ascii_case("media") {
-            capabilities.media = options;
-        } else if key.eq_ignore_ascii_case("InputSlot") || key.eq_ignore_ascii_case("MediaSource") {
-            capabilities.trays = options;
-        } else if key.eq_ignore_ascii_case("cupsPrintQuality")
-            || key.eq_ignore_ascii_case("print-quality")
-        {
-            capabilities.qualities = options;
-        } else if key.eq_ignore_ascii_case("Duplex")
-            || key.eq_ignore_ascii_case("sides")
-            || key.eq_ignore_ascii_case("print-sides")
-        {
-            capabilities.supports_duplex = supports_duplex(&options);
-        } else if key.eq_ignore_ascii_case("ColorModel")
-            || key.eq_ignore_ascii_case("ColorMode")
-            || key.eq_ignore_ascii_case("print-color-mode")
-        {
-            capabilities.supports_color = supports_color(&options);
-        }
-    }
-
-    Ok(capabilities)
+async fn get_printer_capabilities(printer: String) -> Result<PrinterCapabilities, String> {
+    tauri::async_runtime::spawn_blocking(move || macos_print::capabilities(&printer))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(target_os = "windows")]
@@ -593,164 +461,14 @@ fn get_printer_capabilities(_printer: String) -> Result<PrinterCapabilities, Str
 
 #[cfg(target_os = "macos")]
 #[tauri::command]
-fn submit_print_job(
+async fn submit_print_job(
     path: String,
     printer: String,
     settings: PrintSettings,
 ) -> Result<SubmitResult, String> {
-    if !Path::new(&path).is_file() {
-        return Err("The selected PDF no longer exists.".to_string());
-    }
-    let page_range =
-        normalize_page_range(&settings.page_range)?.map(|value| format!("page-ranges={value}"));
-    // If capability discovery fails, stop before submission instead of guessing driver options.
-    let driver_options = parse_printer_options(&command_output(
-        "lpoptions",
-        &["-p", printer.as_str(), "-l"],
-    )?);
-    let copies = settings.copies.clamp(1, 99).to_string();
-    let duplex = duplex_assignments(&driver_options, &settings.duplex)?;
-    let color = match settings.color.as_str() {
-        "grayscale" | "color" => {
-            if let Some((key, options)) = find_printer_option(
-                &driver_options,
-                &["ColorModel", "ColorMode", "print-color-mode"],
-            ) {
-                let candidates = if settings.color == "grayscale" {
-                    &["Gray", "Grayscale", "Monochrome", "Mono", "Black"][..]
-                } else {
-                    &["RGB", "Color", "CMYK"][..]
-                };
-                let value = find_option_value(options, candidates).ok_or_else(|| {
-                    format!("The selected color mode is not supported by {printer}.")
-                })?;
-                Some(printer_assignment(key, value))
-            } else if settings.color == "grayscale" {
-                Some("print-color-mode=monochrome".to_string())
-            } else {
-                Some("print-color-mode=color".to_string())
-            }
-        }
-        _ => None,
-    };
-    let orientation = match settings.orientation.as_str() {
-        "portrait" => Some("orientation-requested=3"),
-        "landscape" => Some("orientation-requested=4"),
-        _ => None,
-    };
-    let scale = if settings.scale == "actual" {
-        "scaling=100"
-    } else {
-        "fit-to-page"
-    };
-    let media = if let Some((key, options)) =
-        find_printer_option(&driver_options, &["PageSize", "media"])
-    {
-        let value = find_option_value(options, &[settings.media.as_str()])
-            .ok_or_else(|| format!("The selected paper size is not supported by {printer}."))?;
-        printer_assignment(key, value)
-    } else {
-        format!("media={}", settings.media)
-    };
-    let pages_per_sheet = format!(
-        "number-up={}",
-        match settings.pages_per_sheet {
-            2 | 4 | 6 | 9 | 16 => settings.pages_per_sheet,
-            _ => 1,
-        }
-    );
-    let page_set = match settings.page_set.as_str() {
-        "odd" => Some("page-set=odd"),
-        "even" => Some("page-set=even"),
-        _ => None,
-    };
-    let tray = if settings.tray.is_empty() {
-        None
-    } else if let Some((key, options)) =
-        find_printer_option(&driver_options, &["InputSlot", "MediaSource"])
-    {
-        let value = find_option_value(options, &[settings.tray.as_str()])
-            .ok_or_else(|| format!("The selected paper source is not supported by {printer}."))?;
-        Some(printer_assignment(key, value))
-    } else {
-        Some(format!("InputSlot={}", settings.tray))
-    };
-    let quality = match settings.quality.as_str() {
-        "draft" | "normal" | "high" => {
-            if let Some((key, options)) =
-                find_printer_option(&driver_options, &["cupsPrintQuality", "print-quality"])
-            {
-                let candidates = match settings.quality.as_str() {
-                    "draft" => &["Draft", "3"][..],
-                    "high" => &["High", "Best", "5"][..],
-                    _ => &["Normal", "4"][..],
-                };
-                let value = find_option_value(options, candidates).ok_or_else(|| {
-                    format!("The selected print quality is not supported by {printer}.")
-                })?;
-                Some(printer_assignment(key, value))
-            } else {
-                Some(match settings.quality.as_str() {
-                    "draft" => "print-quality=3".to_string(),
-                    "high" => "print-quality=5".to_string(),
-                    _ => "print-quality=4".to_string(),
-                })
-            }
-        }
-        _ => None,
-    };
-    let mut args = vec![
-        "-d",
-        printer.as_str(),
-        "-n",
-        copies.as_str(),
-        "-o",
-        scale,
-        "-o",
-        media.as_str(),
-    ];
-    for value in &duplex {
-        args.extend(["-o", value.as_str()]);
-    }
-    if let Some(value) = color.as_deref() {
-        args.extend(["-o", value]);
-    }
-    if let Some(value) = orientation {
-        args.extend(["-o", value]);
-    }
-    if let Some(value) = page_range.as_deref() {
-        args.extend(["-o", value]);
-    }
-    args.extend(["-o", pages_per_sheet.as_str()]);
-    if settings.reverse {
-        args.extend(["-o", "outputorder=reverse"]);
-    }
-    if let Some(value) = page_set {
-        args.extend(["-o", value]);
-    }
-    if let Some(value) = tray.as_deref() {
-        args.extend(["-o", value]);
-    }
-    if let Some(value) = quality.as_deref() {
-        args.extend(["-o", value]);
-    }
-    args.push(path.as_str());
-    let raw = command_output("lp", &args)?;
-    let job_id = parse_print_job_id(&raw).ok_or_else(|| {
-        format!("macOS accepted the print job but returned an unrecognized job id: {raw}")
-    })?;
-    Ok(SubmitResult { job_id, raw })
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-#[tauri::command]
-fn submit_print_job(
-    path: String,
-    printer: String,
-    settings: PrintSettings,
-) -> Result<SubmitResult, String> {
-    let _ = (path, printer, settings);
-    Err("PDF print submission is not yet enabled on this platform.".to_string())
+    tauri::async_runtime::spawn_blocking(move || macos_print::submit(&path, &printer, &settings))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(target_os = "windows")]
@@ -765,18 +483,23 @@ async fn submit_print_job(
         .map_err(|error| error.to_string())?
 }
 
-#[cfg(target_os = "macos")]
-#[tauri::command]
-fn cancel_print_job(job_id: String) -> Result<(), String> {
-    print_job_destination(&job_id).ok_or_else(|| format!("Unrecognized print job id: {job_id}"))?;
-    command_output("cancel", &[job_id.as_str()]).map(|_| ())
-}
-
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 #[tauri::command]
-fn cancel_print_job(job_id: String) -> Result<(), String> {
-    let _ = job_id;
-    Err("Job cancellation is implemented for macOS in this release.".to_string())
+fn submit_print_job(
+    path: String,
+    printer: String,
+    settings: PrintSettings,
+) -> Result<SubmitResult, String> {
+    let _ = (path, printer, settings);
+    Err("PDF print submission is not yet enabled on this platform.".to_string())
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+async fn cancel_print_job(job_id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || macos_print::cancel(&job_id))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(target_os = "windows")]
@@ -787,200 +510,11 @@ async fn cancel_print_job(job_id: String) -> Result<(), String> {
         .map_err(|error| error.to_string())?
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn damaged_pdf_is_rejected_without_modifying_source() {
-        use super::*;
-        let dir = create_rendered_dir().unwrap();
-        let path = dir.join("broken.pdf");
-        let bytes = b"%PDF-1.7\nsynthetic invalid PDF";
-        fs::write(&path, bytes).unwrap();
-        assert!(inspect_pdfs(vec![path.to_string_lossy().into()]).is_err());
-        assert_eq!(fs::read(&path).unwrap(), bytes);
-        cleanup_render_session(dir.to_string_lossy().into()).unwrap();
-    }
-    #[test]
-    fn missing_input_does_not_abort_other_files() {
-        use super::*;
-        let dir = create_rendered_dir().unwrap();
-        let source = dir.join("中文 source.md");
-        fs::write(&source, "synthetic source").unwrap();
-        let paths = vec![dir.join("missing.docx"), source.clone(), dir.clone()];
-        let result = inspect_files(
-            paths
-                .iter()
-                .map(|path| path.to_string_lossy().into())
-                .collect(),
-        )
-        .unwrap();
-        assert_eq!(result.len(), 3);
-        assert!(result[0].inspection_error.is_some());
-        assert!(result[1].inspection_error.is_none());
-        assert_eq!(result[1].size_bytes, 16);
-        assert!(result[2].inspection_error.is_some());
-        assert_eq!(fs::read_to_string(source).unwrap(), "synthetic source");
-        cleanup_render_session(dir.to_string_lossy().into()).unwrap();
-    }
-    #[cfg(windows)]
-    #[test]
-    fn windows_long_paths_locked_files_and_cleanup_retry() {
-        use super::*;
-        use std::os::windows::fs::OpenOptionsExt;
-        let root = create_rendered_dir().unwrap();
-        let mut nested = root.clone();
-        for _ in 0..12 {
-            nested.push("中文 user name with spaces");
-        }
-        fs::create_dir_all(&nested).unwrap();
-        let source = nested.join("source 原始.md");
-        assert!(source.as_os_str().len() > 260);
-        fs::write(&source, "unchanged source").unwrap();
-        assert!(read_local_file(source.to_string_lossy().into()).is_ok());
-        let locked = fs::OpenOptions::new()
-            .read(true)
-            .share_mode(0)
-            .open(&source)
-            .unwrap();
-        assert!(read_local_file(source.to_string_lossy().into()).is_err());
-        drop(locked);
-        assert_eq!(fs::read_to_string(&source).unwrap(), "unchanged source");
-        assert!(cleanup_printable_pdf(source.to_string_lossy().into()).is_err());
-        let generated = create_rendered_dir().unwrap();
-        let pdf = generated.join("printable.pdf");
-        fs::write(&pdf, "synthetic artifact").unwrap();
-        let locked = fs::OpenOptions::new()
-            .read(true)
-            .share_mode(0)
-            .open(&pdf)
-            .unwrap();
-        assert!(cleanup_printable_pdf(pdf.to_string_lossy().into()).is_err());
-        assert!(pdf.exists());
-        drop(locked);
-        cleanup_printable_pdf(pdf.to_string_lossy().into()).unwrap();
-        assert!(!generated.exists());
-        assert_eq!(fs::read_to_string(&source).unwrap(), "unchanged source");
-        cleanup_render_session(root.to_string_lossy().into()).unwrap();
-    }
-    use super::{
-        normalize_page_range, parse_default_destination, parse_print_job_id, parse_printer_option,
-        print_job_destination, supports_color, supports_duplex, PrinterOption,
-    };
-
-    fn option(value: &str) -> PrinterOption {
-        PrinterOption {
-            value: value.to_string(),
-            label: value.to_string(),
-            is_default: false,
-        }
-    }
-
-    #[test]
-    fn overrides_duplex_default_for_airprint_without_submitting() {
-        let groups = vec![parse_printer_option(
-            "Duplex/2-Sided Printing: None *DuplexNoTumble DuplexTumble",
-        )
-        .unwrap()];
-        assert_eq!(
-            super::duplex_assignments(&groups, "none").unwrap(),
-            vec!["Duplex=None", "sides=one-sided"]
-        );
-        assert_eq!(
-            super::duplex_assignments(&groups, "short").unwrap(),
-            vec!["Duplex=DuplexTumble", "sides=two-sided-short-edge"]
-        );
-        let unsupported = vec![("Duplex".into(), vec![option("DuplexNoTumble")])];
-        assert!(super::duplex_assignments(&unsupported, "none").is_err());
-    }
-
-    #[test]
-    fn parses_localized_lp_job_id() {
-        let raw = "请求标识符是 HP_Color_LaserJet_MFP_E78523__ABEB24_-68（1 个文件）";
-        assert_eq!(
-            parse_print_job_id(raw).as_deref(),
-            Some("HP_Color_LaserJet_MFP_E78523__ABEB24_-68")
-        );
-    }
-
-    #[test]
-    fn parses_english_lp_job_id() {
-        let raw = "request id is Office.Printer-42 (1 file(s))";
-        assert_eq!(
-            parse_print_job_id(raw).as_deref(),
-            Some("Office.Printer-42")
-        );
-    }
-
-    #[test]
-    fn rejects_non_job_text() {
-        assert_eq!(parse_print_job_id("printer is ready"), None);
-    }
-
-    #[test]
-    fn derives_destination_from_system_job_id() {
-        let job_id = "Office-Printer_A-42";
-        assert_eq!(print_job_destination(job_id), Some("Office-Printer_A"));
-    }
-
-    #[test]
-    fn finds_default_destination_without_parsing_localized_label() {
-        let destinations = ["Office", "HP_Color_LaserJet_MFP_E78523__ABEB24_"];
-        assert_eq!(
-            parse_default_destination(
-                "系统默认目的位置：HP_Color_LaserJet_MFP_E78523__ABEB24_",
-                &destinations
-            ),
-            Some("HP_Color_LaserJet_MFP_E78523__ABEB24_")
-        );
-        assert_eq!(parse_default_destination("no default", &["default"]), None);
-    }
-
-    #[test]
-    fn detects_duplex_and_color_from_values() {
-        assert!(supports_duplex(&[option("None"), option("DuplexNoTumble")]));
-        assert!(!supports_duplex(&[option("None")]));
-        assert!(supports_color(&[option("Gray"), option("RGB")]));
-        assert!(!supports_color(&[option("Gray"), option("BlackOnly")]));
-    }
-
-    #[test]
-    fn parses_driver_choices_with_labels_containing_spaces() {
-        let (key, options) =
-            parse_printer_option("PageSize/Media Size: A4/A4 *Letter/US Letter Legal/US Legal")
-                .unwrap();
-        assert_eq!(key, "PageSize");
-        assert_eq!(options.len(), 3);
-        assert_eq!(options[1].value, "Letter");
-        assert_eq!(options[1].label, "US Letter");
-        assert!(options[1].is_default);
-        assert_eq!(options[2].label, "US Legal");
-    }
-
-    #[test]
-    fn parses_driver_choices_without_display_labels() {
-        let (key, options) =
-            parse_printer_option("Duplex/2-Sided Printing: None *DuplexNoTumble DuplexTumble")
-                .unwrap();
-        assert_eq!(key, "Duplex");
-        assert_eq!(options.len(), 3);
-        assert_eq!(options[0].value, "None");
-        assert_eq!(options[1].value, "DuplexNoTumble");
-        assert!(options[1].is_default);
-        assert_eq!(options[2].value, "DuplexTumble");
-    }
-
-    #[test]
-    fn validates_and_normalizes_page_ranges_before_submission() {
-        assert_eq!(
-            normalize_page_range(" 1 - 3, 5 ").unwrap().as_deref(),
-            Some("1-3,5")
-        );
-        assert_eq!(normalize_page_range("   ").unwrap(), None);
-        assert!(normalize_page_range("0").is_err());
-        assert!(normalize_page_range("3-1").is_err());
-        assert!(normalize_page_range("1,,3").is_err());
-        assert!(normalize_page_range("1--3").is_err());
-    }
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[tauri::command]
+fn cancel_print_job(job_id: String) -> Result<(), String> {
+    let _ = job_id;
+    Err("Job cancellation is implemented for macOS in this release.".to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1007,6 +541,8 @@ pub fn run() {
             vector_pdf::append_vector_pdf_page,
             vector_pdf::finalize_vector_pdf,
             vector_pdf::cancel_vector_pdf,
+            native_docs::render_image_pdf,
+            native_docs::render_markdown_pdf,
             cleanup_render_session,
             cleanup_printable_pdf,
             cleanup_stale_printable_pdfs,
@@ -1019,4 +555,95 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Pliflo");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn damaged_pdf_is_rejected_without_modifying_source() {
+        let dir = create_rendered_dir().unwrap();
+        let path = dir.join("broken.pdf");
+        let bytes = b"%PDF-1.7\nsynthetic invalid PDF";
+        fs::write(&path, bytes).unwrap();
+        assert!(inspect_pdfs_sync(vec![path.to_string_lossy().into()]).is_err());
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        cleanup_render_session(dir.to_string_lossy().into()).unwrap();
+    }
+
+    #[test]
+    fn missing_input_does_not_abort_other_files() {
+        let dir = create_rendered_dir().unwrap();
+        let source = dir.join("中文 source.md");
+        fs::write(&source, "synthetic source").unwrap();
+        let paths = [dir.join("missing.docx"), source.clone(), dir.clone()];
+        let result = inspect_files_sync(
+            paths
+                .iter()
+                .map(|path| path.to_string_lossy().into())
+                .collect(),
+        )
+        .unwrap();
+        assert_eq!(result.len(), 3);
+        assert!(result[0].inspection_error.is_some());
+        assert!(result[1].inspection_error.is_none());
+        assert_eq!(result[1].size_bytes, 16);
+        assert!(result[2].inspection_error.is_some());
+        assert_eq!(fs::read_to_string(source).unwrap(), "synthetic source");
+        cleanup_render_session(dir.to_string_lossy().into()).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_long_paths_locked_files_and_cleanup_retry() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = create_rendered_dir().unwrap();
+        let mut nested = root.clone();
+        for _ in 0..12 {
+            nested.push("中文 user name with spaces");
+        }
+        fs::create_dir_all(&nested).unwrap();
+        let source = nested.join("source 原始.md");
+        assert!(source.as_os_str().len() > 260);
+        fs::write(&source, "unchanged source").unwrap();
+        assert!(read_local_file_sync(&source.to_string_lossy()).is_ok());
+        let locked = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&source)
+            .unwrap();
+        assert!(read_local_file_sync(&source.to_string_lossy()).is_err());
+        drop(locked);
+        assert_eq!(fs::read_to_string(&source).unwrap(), "unchanged source");
+        assert!(cleanup_printable_pdf(source.to_string_lossy().into()).is_err());
+        let generated = create_rendered_dir().unwrap();
+        let pdf = generated.join("printable.pdf");
+        fs::write(&pdf, "synthetic artifact").unwrap();
+        let locked = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&pdf)
+            .unwrap();
+        assert!(cleanup_printable_pdf(pdf.to_string_lossy().into()).is_err());
+        assert!(pdf.exists());
+        drop(locked);
+        cleanup_printable_pdf(pdf.to_string_lossy().into()).unwrap();
+        assert!(!generated.exists());
+        assert_eq!(fs::read_to_string(&source).unwrap(), "unchanged source");
+        cleanup_render_session(root.to_string_lossy().into()).unwrap();
+    }
+
+    #[test]
+    fn validates_and_normalizes_page_ranges_before_submission() {
+        assert_eq!(
+            normalize_page_range(" 1 - 3, 5 ").unwrap().as_deref(),
+            Some("1-3,5")
+        );
+        assert_eq!(normalize_page_range("   ").unwrap(), None);
+        assert!(normalize_page_range("0").is_err());
+        assert!(normalize_page_range("3-1").is_err());
+        assert!(normalize_page_range("1,,3").is_err());
+        assert!(normalize_page_range("1--3").is_err());
+    }
 }

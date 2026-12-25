@@ -1,23 +1,24 @@
-//! Canvas recording v1 → Cairo/Pango PDF。无需 Node、Objective-C 或 GUI 运行时。
-//! 所有文件输出均使用 create_new；失败时仅清理本次创建的 PDF。
+//! Canvas recording v1 → 纯 Rust Krilla + Parley PDF 引擎。
+//! 零 Cairo/Pango/Fontconfig/X11 动态库依赖；所有文件输出使用 create_new，失败时仅清理本次创建产物。
 mod binary;
+pub mod fonts;
 pub mod protocol;
-pub use binary::decode_recording;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-mod fontconfig;
-mod fonts;
 mod render;
 mod text;
+
+pub use binary::decode_recording;
+pub use krilla;
+pub use parley;
 
 use std::{
     collections::BTreeMap,
     fs::{self, File, OpenOptions},
-    io::BufReader,
+    io::{BufReader, Write},
     path::Path,
 };
 
 use anyhow::{ensure, Context, Result};
-use cairo::PdfSurface;
+use krilla::Document;
 use protocol::{Input, Page};
 
 /// 库调用显式传选项，不读取或修改进程环境。CLI 负责兼容 PLIFLO_* 变量。
@@ -53,6 +54,7 @@ pub struct FontDiagnostic {
 pub struct RenderReport {
     pub pages: usize,
     pub fonts: Vec<FontDiagnostic>,
+    pub font_fallbacks: Vec<FontDiagnostic>,
 }
 
 /// 从 JSON 文件渲染单页或清单；路径项逐页读取，避免同时持有全部页命令。
@@ -100,24 +102,14 @@ pub fn render_input_cancellable(
         Input::Manifest(manifest) => manifest.pages,
     };
     ensure!(!pages.is_empty(), "Empty page manifest");
-    // 不做 exists→create 检查，避免 TOCTOU 覆盖；Cairo 写入已经独占创建的句柄。
+    // 不做 exists→create 检查，避免 TOCTOU 覆盖；独占创建后才写入。
     let file = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(output)
         .with_context(|| format!("Output must be a new PDF path: {}", output.display()))?;
-    let result = render_pages(
-        pages,
-        file,
-        output
-            .parent()
-            .filter(|path| !path.as_os_str().is_empty())
-            .unwrap_or(Path::new(".")),
-        options,
-        cancelled,
-    );
+    let result = render_pages(pages, file, options, cancelled);
     if let Err(error) = result {
-        // render_pages 的 Cairo 和文件句柄已释放，Windows 上也可以删除。
         if let Err(cleanup) = fs::remove_file(output) {
             return Err(error.context(format!(
                 "Could not remove partial PDF {}: {cleanup}",
@@ -131,8 +123,7 @@ pub fn render_input_cancellable(
 
 fn render_pages(
     pages: Vec<Page>,
-    file: File,
-    root: &Path,
+    mut file: File,
     options: &RenderOptions,
     cancelled: impl Fn() -> bool,
 ) -> Result<RenderReport> {
@@ -140,39 +131,48 @@ fn render_pages(
         aliases: &options.font_aliases,
         diagnostics: options.font_diagnostics,
         seen: Default::default(),
-        fonts: fonts::FontResolver::new(root)?,
+        fallback_candidates: Default::default(),
+        resolved_primaries: Default::default(),
+        engine: fonts::FontEngine::new(),
     };
-    // 首次 show_page 之前设置真实尺寸，不产生占位页。
-    let surface = PdfSurface::for_stream(1.0, 1.0, file)?;
+    let mut document = Document::new();
     let count = pages.len();
     for (index, page) in pages.into_iter().enumerate() {
         ensure!(!cancelled(), "Rendering cancelled");
         let result = (|| -> Result<()> {
             let recording = match page {
-                Page::Inline(recording) => recording,
+                Page::Inline(recording) => {
+                    recording.validate()?;
+                    recording
+                }
                 Page::Path(path) => {
                     let bytes = fs::read(&path)
                         .with_context(|| format!("Cannot open page {}", path.display()))?;
-                    decode_recording(&bytes)?
+                    // decode_recording 已校验 CCP1/CCP2；纯 JSON 需显式 validate。
+                    let rec = decode_recording(&bytes)?;
+                    if !bytes.starts_with(b"CCP1") && !bytes.starts_with(b"CCP2") {
+                        rec.validate()?;
+                    }
+                    rec
                 }
             };
-            recording.validate()?;
-            text.fonts.add(&recording.fonts)?;
-            render::page(&surface, &recording, &mut text)
+            text.engine.add_embedded(&recording.fonts)?;
+            render::page(&mut document, &recording, &mut text)
         })();
         result.with_context(|| format!("page {index}"))?;
     }
-    let stream = surface
-        .finish_output_stream()
-        .map_err(std::io::Error::from)?;
-    surface.status()?;
     ensure!(!cancelled(), "Rendering cancelled");
-    let file = stream
-        .downcast::<File>()
-        .map_err(|_| anyhow::anyhow!("Unexpected PDF output stream"))?;
+    let pdf_bytes = document
+        .finish()
+        .map_err(|e| anyhow::anyhow!("PDF serialization failed: {e:?}"))?;
+    ensure!(!cancelled(), "Rendering cancelled");
+    file.write_all(&pdf_bytes)
+        .context("Cannot write PDF output")?;
     file.sync_all().context("Cannot flush PDF output")?;
+    let font_fallbacks = text.collect_font_fallbacks();
     Ok(RenderReport {
         pages: count,
         fonts: text.seen.into_iter().collect(),
+        font_fallbacks,
     })
 }

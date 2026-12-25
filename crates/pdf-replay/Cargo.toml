@@ -1,0 +1,22 @@
+[package]
+name = "canvas-pdf-replay"
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+description = "Pure-Rust krilla + parley PDF renderer for Canvas JSON/CCP recordings"
+
+[[bin]]
+name = "canvas-pdf-replay"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+base64 = "0.23"
+krilla.workspace = true
+parley.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+lopdf.workspace = true
+tempfile = "3"

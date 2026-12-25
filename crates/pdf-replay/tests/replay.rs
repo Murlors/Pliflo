@@ -5,7 +5,7 @@ use std::{
 };
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use canvas_cairo_replay::{
+use canvas_pdf_replay::{
     protocol::{Input, Recording},
     render_file, render_input, RenderOptions,
 };
@@ -35,7 +35,7 @@ fn write_json(path: &Path, value: &Value) {
 fn invoke(root: &TempDir, value: &Value, filename: &str) -> Output {
     let input = root.path().join("input.json");
     write_json(&input, value);
-    Command::new(env!("CARGO_BIN_EXE_canvas-cairo-pdf"))
+    Command::new(env!("CARGO_BIN_EXE_canvas-pdf-replay"))
         .env_remove("PLIFLO_FONT_ALIASES")
         .env_remove("PLIFLO_FONT_DIAGNOSTICS")
         .arg(input)
@@ -50,6 +50,18 @@ fn rejects(value: Value) {
     assert!(!result.status.success(), "accepted {value}");
     assert!(!root.path().join("bad.pdf").exists());
     assert!(!result.stderr.is_empty());
+}
+
+// 2x2 红色 PNG（无任何原生图形库依赖，纯字节常量）。
+fn png() -> String {
+    const RED_2X2_PNG: &[u8] = &[
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x02, 0x00, 0x00, 0x00, 0xfd,
+        0xd4, 0x9a, 0x73, 0x00, 0x00, 0x00, 0x10, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8,
+        0xcf, 0xc0, 0x00, 0x44, 0x0c, 0x10, 0x0a, 0x00, 0x1f, 0xee, 0x03, 0xfd, 0x8b, 0x5f, 0x14,
+        0xd4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+    STANDARD.encode(RED_2X2_PNG)
 }
 
 #[test]
@@ -89,9 +101,15 @@ fn embedded_font_survives_multiple_pages_and_pdf_text_mapping() {
         .fonts
         .iter()
         .all(|font| font.actual.contains("Pliflo Fixture")));
-    let pdf = lopdf::Document::load(output).unwrap();
+    assert!(
+        report.font_fallbacks.is_empty(),
+        "embedded font should not report fallback: {:?}",
+        report.font_fallbacks
+    );
+    let pdf = lopdf::Document::load(&output).unwrap();
     for index in [1, 2] {
-        assert!(pdf.extract_text(&[index]).unwrap().contains("A中"));
+        let text = pdf.extract_text(&[index]).unwrap();
+        assert!(text.contains("A中"), "page {index} extracted={text:?}");
     }
     assert!(!fs::read_dir(root.path()).unwrap().any(|file| file
         .unwrap()
@@ -148,14 +166,11 @@ fn rejects_malformed_protocol_before_native_calls() {
     ] {
         rejects(page(vec![command("fillRect", args)]));
     }
-    for op in ["arc", "bezierCurveTo", "strokeText", "unknown"] {
-        rejects(page(vec![command(op, json!([]))]));
-    }
+    rejects(page(vec![command("unknown", json!([]))]));
     for args in [json!(["bad-rule"]), json!(["evenodd", "nonzero"])] {
         rejects(page(vec![command("fill", args)]));
     }
     rejects(page(vec![command("save", json!([0]))]));
-    rejects(page(vec![command("fillText", json!(["text", 0, 0, 20]))]));
     rejects(json!({"pages":[]}));
     rejects(json!({"pages":[null]}));
     rejects(json!({"pages":[],"commands":[]}));
@@ -181,8 +196,8 @@ fn rejects_invalid_state_and_unbalanced_stack() {
         ("shadowOffsetX", json!(1)),
         ("shadowOffsetY", json!(1)),
         ("fill", json!("#12345x")),
-        ("fill", json!("#123")),
-        ("fill", json!("red")),
+        ("fill", json!("not-a-color")),
+        ("fill", json!({})),
     ] {
         let mut cmd = command("fillRect", json!([0, 0, 10, 10]));
         cmd["state"][key] = value;
@@ -240,7 +255,7 @@ fn cli_never_overwrites_existing_pdf_or_non_pdf() {
         .status
         .success());
     assert!(root.path().join("directory.pdf").is_dir());
-    let result = Command::new(env!("CARGO_BIN_EXE_canvas-cairo-pdf"))
+    let result = Command::new(env!("CARGO_BIN_EXE_canvas-pdf-replay"))
         .output()
         .unwrap();
     assert_eq!(result.status.code(), Some(2));
@@ -282,7 +297,7 @@ fn concurrent_writers_have_exactly_one_winner() {
     let input = root.path().join("input.json");
     write_json(&input, &page(vec![]));
     let launch = || {
-        Command::new(env!("CARGO_BIN_EXE_canvas-cairo-pdf"))
+        Command::new(env!("CARGO_BIN_EXE_canvas-pdf-replay"))
             .env_remove("PLIFLO_FONT_ALIASES")
             .env_remove("PLIFLO_FONT_DIAGNOSTICS")
             .args([&input, &root.path().join("race.pdf")])
@@ -319,7 +334,6 @@ fn cleans_partial_pdf_after_later_page_read_or_image_failure() {
         assert!(!result.status.success());
         assert!(!root.path().join("partial.pdf").exists());
     }
-    // Path manifest defers validation of later files until the first page has been drawn.
     write_json(&root.path().join("bad.json"), &json!({"version":2}));
     let result = invoke(
         &root,
@@ -330,19 +344,25 @@ fn cleans_partial_pdf_after_later_page_read_or_image_failure() {
     assert!(!root.path().join("partial.pdf").exists());
 }
 
-fn png() -> String {
-    let surface = cairo::ImageSurface::create(cairo::Format::ARgb32, 2, 2).unwrap();
-    let cr = cairo::Context::new(&surface).unwrap();
-    cr.set_source_rgb(1.0, 0.0, 0.0);
-    cr.paint().unwrap();
-    let mut bytes = Vec::new();
-    surface.write_to_png(&mut bytes).unwrap();
-    STANDARD.encode(bytes)
-}
-
 #[test]
-fn supported_operations_mixed_page_sizes_and_relative_manifest_paths() {
+fn supported_operations_curves_gradients_crops_and_mixed_page_sizes() {
     let root = tempdir().unwrap();
+    let mut grad_rect = command("fillRect", json!([10, 120, 120, 30]));
+    grad_rect["state"]["fill"] = json!({
+        "kind": "linear",
+        "x0": 10, "y0": 120, "x1": 130, "y1": 120,
+        "stops": [
+            {"offset": 0, "color": "#175cd3"},
+            {"offset": 1, "color": "rgba(76, 141, 255, 0.5)"}
+        ]
+    });
+    let mut blend_curve = command("fill", json!(["nonzero"]));
+    blend_curve["state"]["fill"] = json!("rgba(255, 0, 128, 0.6)");
+    blend_curve["state"]["composite"] = json!("multiply");
+
+    let mut spaced_text = command("fillText", json!(["Spaced", 20, 180, 60]));
+    spaced_text["state"]["letterSpacing"] = json!(1.5);
+
     let commands = vec![
         command("save", json!([])),
         command("beginPath", json!([])),
@@ -351,17 +371,35 @@ fn supported_operations_mixed_page_sizes_and_relative_manifest_paths() {
         command("beginPath", json!([])),
         command("moveTo", json!([10, 10])),
         command("lineTo", json!([100, 100])),
-        command("lineTo", json!([200, 10])),
+        command("bezierCurveTo", json!([120, 20, 180, 20, 200, 10])),
+        command("quadraticCurveTo", json!([220, 60, 180, 90])),
+        command("arc", json!([80, 80, 20, 0, std::f64::consts::PI])),
+        command("arcTo", json!([120, 80, 120, 110, 10])),
+        command(
+            "ellipse",
+            json!([160, 80, 25, 12, 0.3, 0, std::f64::consts::TAU]),
+        ),
+        command(
+            "roundRect",
+            json!([20, 200, 80, 40, 8, 8, 8, 8, 8, 8, 8, 8]),
+        ),
         command("closePath", json!([])),
-        command("fill", json!([])),
+        blend_curve,
         command("stroke", json!([])),
+        grad_rect,
         command("fillRect", json!([10, 20, 30, 40])),
         command("strokeRect", json!([20, 30, 40, 50])),
         command("clearRect", json!([20, 30, 5, 5])),
         command("fillText", json!(["Portable renderer", 20, 100])),
+        command("strokeText", json!(["Outlined", 20, 150])),
+        spaced_text,
         command(
             "drawImage",
             json!([{"png":png(),"width":2,"height":2},100,100,20,20]),
+        ),
+        command(
+            "drawImage",
+            json!([{"png":png(),"width":2,"height":2},0,0,1,1,130,100,20,20]),
         ),
         command("restore", json!([])),
     ];
@@ -370,12 +408,11 @@ fn supported_operations_mixed_page_sizes_and_relative_manifest_paths() {
     second["size"] = json!({"widthPt":400,"heightPt":150});
     write_json(&root.path().join("page.json"), &first);
     fs::create_dir(root.path().join("sub")).unwrap();
-    // Deliberately place manifest elsewhere: relative paths must resolve from cwd.
     write_json(
         &root.path().join("sub/manifest.json"),
         &json!({"pages":["page.json",second]}),
     );
-    let result = Command::new(env!("CARGO_BIN_EXE_canvas-cairo-pdf"))
+    let result = Command::new(env!("CARGO_BIN_EXE_canvas-pdf-replay"))
         .env_remove("PLIFLO_FONT_ALIASES")
         .env_remove("PLIFLO_FONT_DIAGNOSTICS")
         .current_dir(root.path())
@@ -398,12 +435,15 @@ fn supported_operations_mixed_page_sizes_and_relative_manifest_paths() {
             .as_array()
             .unwrap()
             .iter()
-            .map(|v| v.as_i64().unwrap())
+            .map(|v| match v {
+                lopdf::Object::Integer(i) => *i,
+                lopdf::Object::Real(f) => f.round() as i64,
+                _ => panic!("unexpected MediaBox entry"),
+            })
             .collect();
         assert_eq!(actual, size);
     }
-    // clearRect 可让 Cairo 把内容放入 Form XObject；必须包含嵌套资源。
-    let original_image_count = pdf
+    let image_count = pdf
         .objects
         .values()
         .filter(|object| {
@@ -424,7 +464,7 @@ fn supported_operations_mixed_page_sizes_and_relative_manifest_paths() {
             })
         })
         .count();
-    assert_eq!(original_image_count, 1);
+    assert!(image_count >= 1);
 }
 
 #[test]
@@ -460,7 +500,7 @@ fn text_baselines_alias_fallback_and_diagnostics_do_not_leak_text() {
     write_json(&input, &page(commands));
     let aliases = root.path().join("aliases.json");
     write_json(&aliases, &json!({"MissingPlifloTestFamily":"serif"}));
-    let result = Command::new(env!("CARGO_BIN_EXE_canvas-cairo-pdf"))
+    let result = Command::new(env!("CARGO_BIN_EXE_canvas-pdf-replay"))
         .env("PLIFLO_FONT_DIAGNOSTICS", "1")
         .env("PLIFLO_FONT_ALIASES", aliases)
         .args([&input, &root.path().join("text.pdf")])
@@ -512,7 +552,7 @@ fn invalid_alias_files_fail_without_output() {
         json!({"serif":"bad\0font"}),
     ] {
         write_json(&aliases, &value);
-        let result = Command::new(env!("CARGO_BIN_EXE_canvas-cairo-pdf"))
+        let result = Command::new(env!("CARGO_BIN_EXE_canvas-pdf-replay"))
             .env("PLIFLO_FONT_ALIASES", &aliases)
             .args([&input, &root.path().join("aliases.pdf")])
             .output()
