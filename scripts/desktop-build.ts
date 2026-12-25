@@ -1,22 +1,64 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const run = (tool: string, args: string[]) => execFileSync(tool, args, { encoding: "utf8" }).trim();
 const bun = process.execPath;
-const args = process.argv.slice(2);
+const rawArgs = process.argv.slice(2);
 if (process.platform === "win32") {
   await import("./desktop-build-windows");
   process.exit(0);
 }
-if (args.some((arg) => arg !== "--app-only"))
-  throw new Error("Only --app-only is supported; build on the target architecture");
 if (process.platform !== "darwin")
   throw new Error("Native packaging is currently supported on macOS and Windows x64 only");
 
-execFileSync(bun, ["run", "tauri", "build", "--no-bundle"], { stdio: "inherit" });
+const supportedMacTargets = new Set(["aarch64-apple-darwin", "x86_64-apple-darwin"]);
+let appOnly = false;
+let target: string | undefined;
+for (let i = 0; i < rawArgs.length; i += 1) {
+  const arg = rawArgs[i];
+  if (arg === "--") continue;
+  if (arg === "--app-only") {
+    appOnly = true;
+    continue;
+  }
+  if (arg === "--target") {
+    target = rawArgs[++i];
+    continue;
+  }
+  if (arg.startsWith("--target=")) {
+    target = arg.slice("--target=".length);
+    continue;
+  }
+  throw new Error(`Unsupported argument: ${arg}`);
+}
+if (target !== undefined && !supportedMacTargets.has(target)) {
+  throw new Error(`Unsupported macOS target: ${target || "(empty)"}`);
+}
 
-const binary = resolve("src-tauri/target/release/pliflo");
+const buildArgs = ["run", "tauri", "build", "--no-bundle"];
+if (target) buildArgs.push("--target", target);
+execFileSync(bun, buildArgs, { stdio: "inherit" });
+
+const releaseDir = target
+  ? resolve("src-tauri/target", target, "release")
+  : resolve("src-tauri/target/release");
+const binary = join(releaseDir, "pliflo");
+const appBundle = join(releaseDir, "bundle/macos/Pliflo.app");
+
+const expectedArch =
+  target === "x86_64-apple-darwin"
+    ? "x86_64"
+    : target === "aarch64-apple-darwin"
+      ? "arm64"
+      : process.arch === "arm64"
+        ? "arm64"
+        : "x86_64";
+const actualArch = run("lipo", ["-archs", binary]);
+if (actualArch !== expectedArch) {
+  throw new Error(`Expected Mach-O architecture ${expectedArch}, got ${actualArch}`);
+}
+
 const system = (path: string) =>
   path.startsWith("/usr/lib/") || path.startsWith("/System/Library/");
 const nonSystemDeps = run("otool", ["-L", binary])
@@ -39,6 +81,20 @@ for (const match of run("otool", ["-l", binary]).matchAll(
 )) {
   if (newer(match[1], minimum)) minimum = match[1];
 }
+
+const hasActool26 = (() => {
+  try {
+    const out = execFileSync(
+      "xcrun",
+      ["actool", "--version", "--output-format=human-readable-text"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+    const match = out.match(/short-bundle-version:\s*(\d+)/);
+    return !!match && Number(match[1]) >= 26;
+  } catch {
+    return false;
+  }
+})();
 
 const directory = mkdtempSync(resolve("src-tauri/target/native-bundle-"));
 try {
@@ -72,13 +128,47 @@ try {
     }),
   );
 
+  const bundleArgs = [
+    "run",
+    "tauri",
+    "bundle",
+    "--config",
+    config,
+    "--bundles",
+    appOnly ? "app" : "app,dmg",
+  ];
+  if (target) bundleArgs.push("--target", target);
+  execFileSync(bun, bundleArgs, { stdio: "inherit" });
+
+  const assetsCar = join(appBundle, "Contents/Resources/Assets.car");
+  const hasAssetsCar = existsSync(assetsCar);
+  // Xcode 26+ 或 CI 强制要求校验 macOS 26 分层图标产物，避免 Pliflo.icon 配置异常被静默忽略。
+  if (process.env.PLIFLO_REQUIRE_ASSETS_CAR === "1" || hasActool26) {
+    if (!hasAssetsCar) {
+      throw new Error(`Expected macOS 26 Assets.car in ${assetsCar}`);
+    }
+    const iconName = run("plutil", [
+      "-extract",
+      "CFBundleIconName",
+      "raw",
+      join(appBundle, "Contents/Info.plist"),
+    ]);
+    if (!iconName) {
+      throw new Error("Expected CFBundleIconName in Info.plist when Assets.car is bundled");
+    }
+  }
+
+  run("codesign", ["--verify", "--deep", "--strict", appBundle]);
+
   const manifest = resolve("src-tauri/target/native-bundle-manifest.json");
   writeFileSync(
     manifest,
     JSON.stringify(
       {
-        architecture: process.arch,
+        architecture: actualArch,
+        target: target ?? `${actualArch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`,
         minimumSystemVersion: minimum,
+        hasAssetsCar,
         nativeBytes: 0,
         libraries: [],
       },
@@ -87,29 +177,12 @@ try {
     ),
   );
 
-  execFileSync(
-    bun,
-    [
-      "run",
-      "tauri",
-      "bundle",
-      "--config",
-      config,
-      "--bundles",
-      args.includes("--app-only") ? "app" : "app,dmg",
-    ],
-    { stdio: "inherit" },
-  );
-  run("codesign", [
-    "--verify",
-    "--deep",
-    "--strict",
-    resolve("src-tauri/target/release/bundle/macos/Pliflo.app"),
-  ]);
   console.log(
     JSON.stringify({
+      architecture: actualArch,
       nativeLibraries: 0,
       minimumSystemVersion: minimum,
+      hasAssetsCar,
       manifest,
     }),
   );
