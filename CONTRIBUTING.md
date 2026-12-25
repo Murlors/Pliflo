@@ -11,9 +11,8 @@ Use the root Bun/Cargo workspaces and lockfiles. Do not depend on sibling checko
 or add a second OOXML parser to the recorder or renderer.
 
 Windows development uses MSVC x64 throughout; see [WINDOWS.md](WINDOWS.md) for
-the pinned native dependency baseline, NSIS packaging and separate acceptance
-gates. Keep source files LF as specified by `.gitattributes`, including hashed
-OOXML adapter fragments. Windows virtual printers require submission authorization
+the pinned PDFium baseline, NSIS packaging and separate acceptance
+gates. Keep source files LF as specified by `.gitattributes`. Windows virtual printers require submission authorization
 just like physical devices.
 
 Keep changes focused and describe what changes for the user. Preserve source
@@ -29,7 +28,7 @@ run CI automatically.
 | Change               | Checks                                                                                                        |
 | -------------------- | ------------------------------------------------------------------------------------------------------------- |
 | Frontend             | `vp run check`, `vp run build`                                                                                |
-| Recorder or protocol | `vp run test:protocol`, `vp run test:native -p canvas-cairo-replay`                                           |
+| Recorder or protocol | `vp run test:protocol`, `vp run test:native -p canvas-pdf-replay`                                             |
 | Native application   | `vp run test:native`, `vp run fmt:native`                                                                     |
 | Document rendering   | `vp run test:rendering <local document> [...]`; inspect output PDFs as well as extracted text and page counts |
 | Packaging            | `vp run desktop:build`; inspect the app signature, bundled libraries and minimum OS requirement               |

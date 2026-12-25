@@ -64,16 +64,16 @@ Pliflo does not upload documents or require a server. Inspection, conversion, pr
 
 ## Supported document formats
 
-| Format                              | Local preparation strategy                                                                                           |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| PDF                                 | Used directly as the printable document                                                                              |
-| DOCX                                | Parsed and paginated locally with `@silurus/ooxml`, then rendered to a temporary PDF                                 |
-| PPTX                                | Slides rendered locally with `@silurus/ooxml`, preserving slide page size in the temporary PDF                       |
-| XLSX                                | Worksheets rendered locally with `@silurus/ooxml`; Pliflo provides sheet selection plus fit-width or 100% pagination |
-| Markdown                            | Parsed locally with `marked` and rendered with Pliflo's lightweight paged print style                                |
-| PNG / JPG / JPEG / WebP / GIF / BMP | Rendered locally to paper-sized pages with fit-page or actual-size behavior                                          |
+| Format                              | Local preparation strategy                                                                                                                   |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| PDF                                 | Used directly as the printable document (fast page count via CoreGraphics on macOS, `lopdf` elsewhere)                                       |
+| DOCX / DOC                          | Parsed and paginated locally with `@silurus/ooxml` (plus legacy Office plugin), then rendered to a temporary vector PDF                      |
+| PPTX / PPT                          | Slides rendered locally with `@silurus/ooxml` (plus legacy Office plugin), preserving slide page size in the temp PDF                        |
+| XLSX / XLS                          | Worksheets rendered locally with `@silurus/ooxml`; Pliflo provides sheet selection plus fit-width or 100% pagination (`src/lib/xlsx-fit.ts`) |
+| Markdown                            | Rendered natively in Rust (`pulldown-cmark` + `parley` + `krilla`) with inline styles, multi-page code blocks, tables and local images       |
+| PNG / JPG / JPEG / WebP / GIF / BMP | Rendered natively in Rust (`krilla`: zero-reencode PNG/JPEG/GIF/WebP + 24/32-bit BMP) with fit-page or actual-size (96 DPI) behavior         |
 
-Non-PDF sources converge on the same model: **source file → WebView layout → Canvas recording → Rust Cairo/Pango → temporary PDF → preview/settings/queue/CUPS**. The local `@pliflo/canvas-recorder` and `canvas-cairo-replay` workspace libraries preserve supported text and vectors. Pages and embedded PNG assets travel through binary IPC and are spooled under the system-temp render directory. Documents are prepared one at a time; superseded/cancelled results are discarded and persisted batches rebuild from their original sources. Native cancellation is checked between pages. Complex drawing operations outside the renderer's supported Canvas subset fail visibly rather than silently dropping content.
+Office formats use **source file → WebView layout (`@silurus/ooxml`) → Canvas recording (`@pliflo/canvas-recorder`) → pure-Rust `canvas-pdf-replay` (`krilla` + `parley`) → temporary PDF → preview/settings/queue/CUPS**. Markdown and image files bypass WebView layout entirely and render directly to temporary PDFs in Rust (`src-tauri/src/native_docs/`). Pages and embedded PNG assets travel through binary IPC and are spooled under the system-temp render directory. Documents are prepared one at a time; superseded/cancelled results are discarded and persisted batches rebuild from their original sources. Native cancellation is checked between pages. Complex drawing operations outside the renderer's supported Canvas subset fail visibly rather than silently dropping content.
 
 XLSX printing is intentionally pragmatic rather than an Excel-compatible print engine: it uses the worksheet used range, supports visible-sheet selection, fit-width and 100% scaling, paginates vertically, and splits wide sheets across columns at 100% scale. A single column wider than the page fails explicitly; use fit-width for that sheet. Excel-specific print areas, repeating print titles and every page-layout feature are not currently reproduced. Image “actual size” uses 96 DPI when reliable physical-density metadata is unavailable.
 
@@ -87,47 +87,30 @@ During development, do not use the print action for routine testing. The UI, bui
 
 ## Tech stack
 
-| Area               | Choice                             |
-| ------------------ | ---------------------------------- |
-| Desktop shell      | Tauri 2                            |
-| UI                 | React 19 + TypeScript              |
-| Frontend toolchain | Vite+                              |
-| Package manager    | Bun                                |
-| Icons              | Lucide React                       |
-| Office rendering   | `@silurus/ooxml`                   |
-| Markdown parsing   | `marked`                           |
-| Native layer       | Rust                               |
-| macOS printing     | CUPS / `lp`, `lpstat`, `lpoptions` |
-| Persistence        | Local storage                      |
+| Area               | Choice                                              |
+| ------------------ | --------------------------------------------------- |
+| Desktop shell      | Tauri 2                                             |
+| UI                 | React 19 + TypeScript                               |
+| Frontend toolchain | Vite+                                               |
+| Package manager    | Bun                                                 |
+| Icons              | Lucide React                                        |
+| Office rendering   | `@silurus/ooxml` (+ legacy Office plugin)           |
+| PDF & text engine  | Pure-Rust `krilla` + `parley` (`crates/pdf-replay`) |
+| Markdown parsing   | `pulldown-cmark` (native Rust)                      |
+| Native layer       | Rust                                                |
+| macOS printing     | CUPS / `lp`, `lpstat`, `lpoptions`                  |
+| Persistence        | Local storage                                       |
 
-The project intentionally avoids a backend, database and heavyweight UI framework to keep the app small and maintenance straightforward.
+The project intentionally avoids a backend, database, heavyweight UI framework and external C/C++ rendering libraries (no Homebrew Cairo/Pango/X11 on macOS, no gvsbuild DLL stack on Windows) to keep the app small and maintenance straightforward.
 
-Office preparation uses main-thread Canvas recording. The Vite configuration
-excludes the three unused OOXML 0.87.0 render-worker entrypoints; parser workers
-and WASM remain available. Review these version-specific aliases when upgrading
-OOXML. The recorder emits binary PNG assets only. Release builds strip native
-symbols; PDF inspection retains parallel parsing without optional date adapters.
-
-XLSX geometry and Markdown parsing load only when preparing those formats, so
-opening the application does not preload their rendering dependencies.
+Office preparation uses public `@silurus/ooxml` entrypoints without build-time monkeypatches. Format parsers, legacy Office plugins and optional render plugins (`tiff`, `chartEx`, `threeD`, `regionMap`, `math`) load lazily only when needed.
 
 Dependency ownership follows the rendering boundary:
 
-- Pliflo owns OOXML, Markdown, React and the Tauri bridge. The Canvas recorder
-  has no runtime dependencies and does not install a second OOXML engine.
-- The Rust replay library owns Cairo/Pango and command decoding. Pliflo owns
-  PDF inspection through `lopdf`; replay tests share that workspace dependency.
-- `vite` is an alias of the same Vite Plus core used by `vite-plus`, not another
-  bundled engine. UnoCSS, TypeScript and browser regression tools are development
-  dependencies; their transitive packages are not shipped as a Node runtime.
-- Cargo can resolve different versions for build tools and runtime code. For
-  example, Tauri's icon code generation and menu library use different PNG
-  versions. Do not force transitive versions together without checking their
-  consumers and compatibility.
-- Native packaging follows actual dynamic-library links and deduplicates source
-  paths. Homebrew Cairo's X11 dependencies are part of that linked graph, even on
-  macOS; deleting them requires changing the native build, not removing files
-  from the app bundle.
+- Pliflo owns OOXML, native Markdown/image PDFs, React and the Tauri bridge. The Canvas recorder has no runtime dependencies and does not install a second OOXML engine.
+- `crates/pdf-replay` (`canvas-pdf-replay`) is a pure-Rust `krilla` + `parley` renderer for Canvas JSON/CCP1/CCP2 recordings. Pliflo inspects PDFs via CoreGraphics on macOS and `lopdf` on other platforms; replay tests share `lopdf` as a dev dependency.
+- `vite` is an alias of the same Vite Plus core used by `vite-plus`, not another bundled engine. UnoCSS, TypeScript and browser regression tools are development dependencies; their transitive packages are not shipped as a Node runtime.
+- On macOS, `vp run desktop:build` verifies via `otool -L` that `pliflo` links only Apple system libraries (`/usr/lib/` and `/System/Library/`). On Windows, only the pinned `pdfium.dll` (and VC runtime if required) is bundled alongside `pliflo.exe`.
 
 Inspect JavaScript resolution with `bun pm ls --all`, Rust consumers with
 `cargo tree --workspace --duplicates` and `cargo tree --invert <package>`, and
@@ -139,8 +122,7 @@ counts and local dependency-cache sizes are not application bundle sizes.
 Requirements:
 
 - macOS for the currently supported native printing path
-- Rust 1.92+ toolchain (required by the Cairo/Pango Rust bindings)
-- Cairo/Pango and pkg-config (`brew install pkgconf cairo pango` on macOS)
+- Rust 1.96+ toolchain (for `parley 0.14` / `krilla 0.8`; zero external native libraries required)
 - Bun 1.4+
 - Tauri 2 system prerequisites
 
@@ -173,9 +155,7 @@ Build the macOS application and DMG:
 vp run desktop:build
 ```
 
-Use `vp run desktop:build --app-only` for a local `.app`, or `vp run desktop:build` for an app and DMG. The build script collects native dynamic libraries, strips local symbols from copies, rewrites their paths into the app's Frameworks directory and derives the minimum macOS version from the executable and libraries. Newer dependencies do not block packaging; the resulting app advertises their actual system requirement.
-
-The dependency/size inventory is written to `src-tauri/target/native-bundle-manifest.json`; temporary packaging copies are removed after restoring the original executable. Native license notices, Homebrew source inventories and build recipes are included under the app's `Contents/Resources/third-party` directory. Bun/Node are build tools, not bundled runtimes. Use this command rather than bare `tauri build` to include the native libraries.
+Use `vp run desktop:build --app-only` for a local `.app`, or `vp run desktop:build` for an app and DMG. The build script verifies that the macOS binary links only system libraries, derives the minimum macOS version from the binary, bundles third-party notices under `Contents/Resources/third-party`, writes `src-tauri/target/native-bundle-manifest.json`, and verifies the app signature. Bun/Node are build tools, not bundled runtimes. Use this command rather than bare `tauri build` to include notices and signature checks.
 
 Rendering checks (no printing):
 
@@ -208,13 +188,11 @@ Each render session saves `report.json`, `pdfinfo.txt`, `extracted.txt` and
 page counts are checked against preparation results.
 Playwright WebKit is an additional browser check, not the packaged Tauri WKWebView.
 
-DOCX embedded OpenType fonts are transferred once per conversion as binary data.
-The renderer uses session-local font maps and FreeType PDF text output, with
-platform system-font fallback. System families unavailable to FreeType retain
-platform text rendering for that Canvas call; their PDF extraction limitations
-still apply. No document fonts are installed globally. Native
-Pango 1.56+ with FreeType/Fontconfig support is required. Test the document-font
-adapter with `vp test run src/lib/document-fonts.test.ts`.
+DOCX embedded OpenType fonts are transferred once per conversion as binary data (CCP2).
+The renderer loads them strictly in-memory on a document-isolated `parley`/`fontique`
+collection with platform system-font fallback (CoreText on macOS, DirectWrite on Windows)
+and embeds subsets with ToUnicode maps via `krilla`. No document fonts are written to disk
+or installed globally. Test the document-font adapter with `vp test run src/lib/document-fonts.test.ts`.
 
 The browser regression runs the actual preparation code with an IPC test transport and the Rust renderer; it does not replace a packaged WKWebView smoke test. The Bun and Cargo workspaces share root lockfiles; protocol changes are checked with both producer and renderer tests. OOXML and format-specific layout are application dependencies, not recorder dependencies. Native binary redistribution also requires the bundled libraries' license notices and source-access obligations; the current packaging manifest is an inventory, not a completed license audit.
 
@@ -232,9 +210,8 @@ src-tauri/
   icons/             Minimal desktop icon set + vector source
   tauri.conf.json    Window, security and bundle configuration
 packages/canvas-recorder/  Dependency-free TypeScript recorder and protocol
-crates/cairo-replay/       Rust Cairo/Pango renderer and CLI
-compat/ooxml/             Version-checked worksheet geometry extension
-scripts/                  Build, packaging and rendering verification
+crates/pdf-replay/         Pure-Rust krilla + parley PDF renderer and CLI
+scripts/                   Build, packaging and rendering verification
 Cargo.toml                Rust workspace; output remains in src-tauri/target
 AGENTS.md            Maintenance rules for future agents and contributors
 PRODUCT.md           Product behavior and scope
@@ -248,13 +225,12 @@ DESIGN.md            Visual direction and interaction notes
 - [Product](PRODUCT.md): product scope, behavior and constraints.
 - [Design](DESIGN.md): visual system and interaction rules.
 - [Agent guide](AGENTS.md): repository maintenance rules and safety boundaries.
-- [Canvas recorder](packages/canvas-recorder/README.md) and [Rust renderer](crates/cairo-replay/README.md): module responsibilities, APIs and supported operations.
-- [OOXML adapter](compat/ooxml/README.md): version-specific worksheet geometry.
+- [Canvas recorder](packages/canvas-recorder/README.md) and [Rust renderer](crates/pdf-replay/README.md): module responsibilities, APIs and supported operations.
 - [Third-party notices](THIRD_PARTY_NOTICES.md): dependency attribution and packaging materials.
 
 ## Releases
 
-Tags matching `v*` trigger the GitHub Actions release workflow. Apple Silicon and Intel packages are built on separate native runners so each includes matching Cairo/Pango libraries. The workflow uploads only architecture-specific DMGs; the app bundle remains a local build artifact. Validate both architectures and dependency licenses before tagging a release.
+Tags matching `v*` trigger the GitHub Actions release workflow. Apple Silicon and Intel packages are built on separate native runners and upload architecture-specific DMGs; the app bundle remains a local build artifact. Validate both architectures and dependency licenses before tagging a release.
 
 Only tag-triggered release CI runs automatically; ordinary branch pushes and pull
 requests do not start CI. Run the development checks locally before publishing.
@@ -273,14 +249,13 @@ This avoids committing full iOS/Android icon matrices or duplicate template artw
 
 ## Troubleshooting
 
-| Symptom                                                       | What to check                                                                                                                                                                            |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Browser-only preview cannot open files or discover printers   | Use `vp run desktop:dev`; `vp run dev` starts only the frontend and does not provide Tauri IPC.                                                                                          |
-| Native build cannot find Cairo/Pango                          | Install `pkgconf`, `cairo` and `pango`; ensure the matching Homebrew installation is on PATH for the target architecture.                                                                |
-| Office layout or CJK text differs from the source application | Check installed fonts and the generated PDF. Fonts are not bundled; fallback can change layout. Word/WPS/Excel pixel parity is not guaranteed.                                           |
-| Unsupported drawing error                                     | The Canvas subset is deliberately validated. Report the operation and a minimal non-private sample; do not suppress the error.                                                           |
-| A local app requires a newer macOS version                    | Inspect `src-tauri/target/native-bundle-manifest.json`; the linked native libraries determine the minimum OS. Changing only the app's version declaration does not make them compatible. |
-| Printer is offline or the tray is unknown                     | Check the printer and macOS queue. CUPS may provide cached or generic reasons; Pliflo does not infer a tray identity.                                                                    |
+| Symptom                                                       | What to check                                                                                                                                  |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser-only preview cannot open files or discover printers   | Use `vp run desktop:dev`; `vp run dev` starts only the frontend and does not provide Tauri IPC.                                                |
+| Office layout or CJK text differs from the source application | Check installed fonts and the generated PDF. Fonts are not bundled; fallback can change layout. Word/WPS/Excel pixel parity is not guaranteed. |
+| Unsupported drawing error                                     | The Canvas subset is deliberately validated. Report the operation and a minimal non-private sample; do not suppress the error.                 |
+| Check minimum macOS version or native links                   | Inspect `src-tauri/target/native-bundle-manifest.json`; macOS builds link only Apple system libraries.                                         |
+| Printer is offline or the tray is unknown                     | Check the printer and macOS queue. CUPS may provide cached or generic reasons; Pliflo does not infer a tray identity.                          |
 
 ## Current platform status
 

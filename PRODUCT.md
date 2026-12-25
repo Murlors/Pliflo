@@ -30,13 +30,13 @@ The product is a focused desktop utility used during routine document handling. 
 
 ## Capabilities and Constraints
 
-- Batch import through file picker and drag and drop for PDF, DOCX, PPTX, XLSX, Markdown and common image formats.
+- Batch import through file picker and drag and drop for PDF, Office (DOCX/DOC, PPTX/PPT, XLSX/XLS), Markdown and common image formats.
 - Reorder, search, inspect metadata and preview the locally prepared printable document.
 - Batch defaults plus per-file print settings.
-- DOCX and PPTX use local `@silurus/ooxml` layout/rendering and become temporary printable PDFs before entering the shared print path.
-- XLSX supports visible-sheet selection and pragmatic used-range pagination with fit-width or 100% scaling. It does not promise complete Excel print-area/page-layout fidelity.
-- Markdown uses a lightweight local paged renderer. Remote Markdown images are not fetched; local relative images may be embedded during preparation.
-- Images support fit-page and actual-size preparation; actual size assumes 96 DPI when physical-density metadata is unavailable.
+- Office formats use local `@silurus/ooxml` (with legacy Office plugin) layout/rendering → Canvas recording → pure-Rust `krilla` + `parley` PDF generation before entering the shared print path.
+- XLSX/XLS supports visible-sheet selection and pragmatic used-range pagination with fit-width or 100% scaling. It does not promise complete Excel print-area/page-layout fidelity.
+- Markdown renders natively in Rust (`pulldown-cmark` + `parley` + `krilla`) with rich inline formatting, multi-page code blocks and tables. Remote Markdown images are not fetched; local relative images and inline `data:image/*` images may be embedded during preparation.
+- Images render natively in Rust (zero-reencode embedding for PNG/JPEG/GIF/WebP plus uncompressed 24/32-bit BMP) with fit-page and actual-size (96 DPI) modes.
 - Generated printable artifacts are ephemeral, stay under Pliflo-owned system-temp storage, and are regenerated from the source after an unfinished batch is restored.
 - Imported files become visible before expensive rendering completes. Local preparation is bounded, page output is spooled incrementally, and obsolete preparation is cancellable so large files do not monopolize frontend memory or keep stale work running unnecessarily.
 - Printer discovery, presets, queue management, cancellation, history and explicit error states.
@@ -55,7 +55,7 @@ The product name is Pliflo. The interface uses Lucide icons and never uses emoji
 
 ## Evidence on Hand
 
-The current repository contains a macOS-first implementation with multi-format import, local Cairo/Pango PDF preparation, PDF-based preview/print normalization, settings, queue states, printer discovery, local persistence and Tauri packaging. Office layout runs in the system WebView; supported text and vectors remain searchable/vector content. Unsupported drawing fails visibly. Apple Silicon and Intel packages use architecture-matched native libraries, whose build versions determine minimum OS compatibility. There are no customer testimonials, benchmark claims or external brand assets to fabricate.
+The current repository contains a macOS-first implementation with multi-format import, pure-Rust (`krilla` + `parley`) PDF preparation with zero external native dylib dependencies on macOS, PDF-based preview/print normalization, settings, queue states, printer discovery, local persistence and Tauri packaging. Office layout runs in the system WebView; supported text, curves, gradients and vectors remain searchable/vector content, while Markdown and images render directly in Rust. Unsupported Canvas operations fail visibly. There are no customer testimonials, benchmark claims or external brand assets to fabricate.
 
 ## Product Principles
 

@@ -4,11 +4,11 @@ This file defines the project-level rules for future coding agents and maintaine
 
 ## Product and platform
 
-- Pliflo is a local-first desktop utility for batch-printing PDF, DOCX, PPTX, XLSX, Markdown and common image files.
+- Pliflo is a local-first desktop utility for batch-printing PDF, Office (DOCX/DOC, PPTX/PPT, XLSX/XLS), Markdown and common image files.
 - The supported first-release platform is macOS.
 - The current native print backend uses the macOS/CUPS toolchain (`lp`, `lpstat`, `lpoptions`).
 - Windows remains an extension target. Do not treat the current CUPS implementation as portable; Windows support needs a platform-specific backend and real validation.
-- Windows 11 x64 development uses MSVC-matched native libraries, PDFium/GDI printing and NSIS installer/portable launchers. Follow [WINDOWS.md](WINDOWS.md). Automated checks must not call submission or cancellation APIs without explicit run-specific authorization; this includes virtual printers. A disappearing job is unconfirmed, not completed.
+- Windows 11 x64 development uses `x86_64-pc-windows-msvc`, PDFium/GDI printing and NSIS installer/portable launchers (no external Cairo/Pango/gvsbuild stack is needed). Follow [WINDOWS.md](WINDOWS.md). Automated checks must not call submission or cancellation APIs without explicit run-specific authorization; this includes virtual printers. A disappearing job is unconfirmed, not completed.
 - Files stay on-device. Avoid introducing a server, database, telemetry service or cloud dependency unless the product scope explicitly changes.
 - Small package size, fast startup, low maintenance cost and modest dependency count are product constraints, not optional optimizations.
 
@@ -46,9 +46,9 @@ src-tauri/
 ## Document preparation model
 
 - Keep the original local source path as the durable document identity. `printPath` is the current printable representation used by preview and submission.
-- PDF sources use the original file directly. DOCX, PPTX, XLSX, Markdown and images are prepared locally into temporary PDFs before reusing the shared settings, estimates, queue and CUPS path.
-- Prefer `@silurus/ooxml` for OOXML parsing/rendering where its API provides the needed layout data. Do not imply unsupported Office fidelity: XLSX pagination is Pliflo's used-range/scale model rather than a complete Excel print engine.
-- Use the local `@pliflo/canvas-recorder` Bun workspace and `canvas-cairo-replay` Cargo workspace for PDF output. Recording/protocol belongs in `packages/canvas-recorder`; native decoding, fonts and replay belong in `crates/cairo-replay`. Keep protocol changes and their tests together. Pliflo owns OOXML/document layout, Tauri IPC, session cleanup and product lifecycle. Do not add OOXML dependencies to the generic recorder or renderer.
+- PDF sources use the original file directly (page counts use CoreGraphics on macOS and `lopdf` elsewhere). Office formats (DOCX/DOC, PPTX/PPT, XLSX/XLS) are prepared locally via `@silurus/ooxml` + `@pliflo/canvas-recorder` → pure-Rust `canvas-pdf-replay`. Markdown and images are rendered directly in Rust (`src-tauri/src/native_docs/`) into temporary PDFs before reusing the shared settings, estimates, queue and CUPS/Windows print path.
+- Prefer `@silurus/ooxml` (plus `@silurus/ooxml-legacy-office`) using public APIs; keep worksheet geometry in `src/lib/xlsx-fit.ts` without build-time monkeypatches. Do not imply unsupported Office fidelity: XLSX pagination is Pliflo's used-range/scale model rather than a complete Excel print engine.
+- Use the local `@pliflo/canvas-recorder` Bun workspace and `canvas-pdf-replay` Cargo workspace (`krilla` + `parley`, pure Rust, zero external C/C++ dylibs) for Canvas-to-PDF output. Recording/protocol belongs in `packages/canvas-recorder`; native decoding, fonts and replay belong in `crates/pdf-replay`. Keep protocol changes and their tests together. Pliflo owns OOXML/document layout, native Markdown/image PDFs, Tauri IPC, session cleanup and product lifecycle. Do not add OOXML dependencies to the generic recorder or renderer.
 - Install from the repository root using `bun.lock` and the root `Cargo.lock`. Cargo output stays in `src-tauri/target` through `.cargo/config.toml`. Do not introduce nested lockfiles or sibling-checkout dependencies. Preserve the imported modules' MIT notices.
 - Record only canvases owned by document preparation. Send CCP1 binary pages (raw PNG assets) or CCP2 pages (additional raw document fonts), and reject unsupported operations explicitly. Document font extraction belongs to the format adapter; font resources must stay session-local, bounded and cleaned up, never installed globally. Keep bundled WASM loading permitted by narrowly scoped CSP entries (`self` and `wasm-unsafe-eval`).
 - Generated artifacts belong only under Pliflo's system-temp render root. Remove superseded artifacts when safe, rebuild them from the source after restoring a persisted unfinished batch, and never delete or modify original user files.
@@ -73,6 +73,7 @@ src-tauri/
 - Keep the preview visually dominant and avoid turning the workspace into a generic card dashboard.
 - Do not add decorative effects that meaningfully increase bundle size, rendering cost or interaction friction.
 - Respect `prefers-reduced-motion` for non-essential motion.
+- **WebView support policy**: Pliflo targets macOS 11+ WKWebView and Windows WebView2. Prefer native HTML/CSS platform APIs (`<dialog>`, `<details>`, `<search>`, `role="switch"`, `:focus-visible`, `scrollbar-color`) with lightweight feature-detected fallbacks (≤ 20 lines, no heavy runtime polyfills). Avoid unpolyfilled JS/CSS features that break on Safari 14–15 WKWebView (for example, keep `[...arr].sort()` rather than `Array.prototype.toSorted()` while `minimumSystemVersion` remains 11.0).
 
 ## Internationalization
 
@@ -119,7 +120,7 @@ Update the relevant documents when behavior or architecture changes. Keep agent 
 - Keep unrelated working-tree changes untouched.
 - Prefer focused commits and Chinese Conventional Commit messages that describe the actual diff.
 - Write public release titles, release notes and annotated tag messages in English. Commit messages remain Chinese Conventional Commits.
-- Use `vp run desktop:build` for packaging: it closes the native dylib dependency graph and derives the minimum macOS version from the executable and libraries. Do not impose a fixed-version packaging gate or require an override for newer local dependencies. Report the actual minimum OS without claiming unverified older-system compatibility. Bare `tauri build` does not include the native packaging step.
-- Tags matching `v*` trigger `.github/workflows/release.yml`, which builds separate Apple Silicon and Intel packages with matching native dependencies and publishes a GitHub Release.
+- Use `vp run desktop:build` for packaging: on macOS it verifies zero non-system dylibs, derives the minimum macOS version from the binary, bundles third-party notices and verifies codesigning; on Windows it packages pinned PDFium and notices into NSIS and portable EXEs. Report the actual minimum OS without claiming unverified older-system compatibility. Bare `tauri build` skips notice bundling and verification.
+- Tags matching `v*` trigger `.github/workflows/release.yml`, which builds separate Apple Silicon and Intel packages and publishes a GitHub Release.
 - Keep automatic CI limited to release builds. Run routine checks locally; do not add branch/PR check workflows or background cache-warming jobs without an explicit request.
 - Do not rewrite an already published release tag just to include later documentation changes. Use a new version/tag when a new release is intended.

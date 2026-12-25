@@ -9,34 +9,16 @@ submitted to during automated checks.
 
 ## Native toolchain
 
-Use Rust `x86_64-pc-windows-msvc` (1.92 or newer), Visual Studio 2022 C++ Build
-Tools and Windows SDK, Bun 1.4.2, and MSVC x64 Cairo/Pango/FreeType/Fontconfig.
-Do not link MSYS2 UCRT64/MinGW libraries into this application. MSYS2 can be a
-build utility for gvsbuild; its runtime and compiler are not application dependencies.
+Use Rust `x86_64-pc-windows-msvc` (1.96 or newer), Visual Studio 2022 C++ Build
+Tools and Windows SDK, and Bun 1.4.2. PDF generation now uses pure-Rust
+`krilla` + `parley` (`crates/pdf-replay`), so **no gvsbuild / Cairo / Pango /
+FreeType / Fontconfig / pkg-config stack is required**. Do not link MSYS2
+UCRT64/MinGW libraries into this application.
 
-The initial development baseline is [gvsbuild 2026.8.0](https://github.com/wingtk/gvsbuild/tree/2026.8.0),
-whose Pango recipe builds 1.58.0 with FreeType and Fontconfig enabled. To rebuild
-native dependencies from source, use that exact gvsbuild tag and its hashed source
-recipes, and run `gvsbuild build --platform x64 --configuration release cairo pango`.
-Record the Visual Studio and Windows SDK versions alongside the dependency manifest.
-No GTK widgets are used by Pliflo.
-
-For initial development, the upstream
-[MSVC archive](https://github.com/wingtk/gvsbuild/releases/download/2026.8.0/GTK4_Gvsbuild_2026.8.0_x64.zip)
-has SHA-256 `1f95a92d037f5292da05e6ab1037032ff21ddb7b20d4ac8e83e3674c864c07b0`.
-Verify this digest before extracting. Experimental preview packages use this
-verified upstream MSVC build; they are not builds of the native dependencies
-from source on our release host. This is not a production support guarantee.
-Rebuilding the pinned sources remains a gate before declaring Windows stable and
-supported. The whole archive is never included in the installer.
-
-Set `PLIFLO_NATIVE_PREFIX` to the extracted or built prefix containing `bin`,
-`lib/pkgconfig` and `share/doc`. Add its `bin` to PATH, its `lib` to LIB and
-`lib/pkgconfig` to PKG_CONFIG_PATH for local Cargo checks. Use a Visual Studio
-x64 developer shell. `pkg-config --modversion pangoft2` must report 1.56 or newer.
-Set `PLIFLO_VC_REDIST` to the licensed Visual Studio x64 Microsoft.VC143.CRT
-redistributable directory when those DLLs are required by the native build.
-Do not obtain runtime DLLs from arbitrary download sites.
+Only the pinned `pdfium.dll` build (for Windows GDI printing) and, if needed by
+the local toolchain, Visual Studio's x64 `Microsoft.VC143.CRT` redistributable
+(`PLIFLO_VC_REDIST`) are packaged alongside `pliflo.exe`. Do not obtain runtime
+DLLs from arbitrary download sites.
 
 Run from the repository root:
 
@@ -66,21 +48,19 @@ no asserted SmartScreen reputation. Do not disable Windows security to install t
 
 ## Fonts and paths
 
-Windows uses a private Pango/FreeType map populated from `%SystemRoot%/Fonts` and
-the current user's `%LOCALAPPDATA%/Microsoft/Windows/Fonts`. Generic families map
-to Windows fonts; embedded document faces stay session-local. The macOS CoreText
-catalog and native-only-font behavior remain separate. Fonts registered from other
-arbitrary directories are not yet enumerated. Missing language fonts can still
-cause missing glyphs; no commercial fonts are bundled.
+Windows system fonts are discovered via `parley` / `fontique` (DirectWrite),
+and document-embedded OpenType faces are registered purely in-memory in each
+document's isolated font collection without creating temporary font files on
+disk. Missing language fonts can still cause missing glyphs; no commercial fonts
+are bundled.
 
 Binary page IPC sends an ASCII session identifier rather than the full temp path
 in an HTTP header. Source paths and other session commands retain Unicode paths.
 Original documents are never overwritten. Generated-artifact deletion is restricted
 to direct render sessions and reports failures, including Windows sharing violations.
-Both executables embed UTF-8 process manifests for native font loading under Chinese
-paths. Embedded font paths of 260 UTF-16 units or longer fail explicitly: the tested
-native stack can otherwise silently produce blank text. Use a shorter system temp
-path. General long-source-path and sharing-violation coverage remains incomplete.
+The application embeds a UTF-8 process manifest (`src-tauri/windows.manifest`).
+General long-source-path and sharing-violation coverage on Windows after the
+pure-Rust PDF backend switch still requires re-verification on a Windows 11 x64 host.
 
 ## Windows printing boundary
 
@@ -128,7 +108,7 @@ Extract under `src-tauri/target/windows-tools/pdfium` or set `PLIFLO_PDFIUM_PREF
 The packager verifies the DLL digest and includes all licenses, version and build args.
 Updating PDFium requires consciously updating this pin and repeating rendering tests.
 No PDFium JavaScript engine is included. PDFium adds 7,375,360 uncompressed DLL bytes.
-Cairo continues generating PDFs; PDFium only reads/renders them for Windows printing.
+Pure-Rust `krilla` + `parley` generates PDFs; PDFium only reads/renders them for Windows printing.
 Final driver output can rasterize and is not promised to preserve vectors.
 
 ### Portable EXE

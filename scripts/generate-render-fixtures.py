@@ -71,7 +71,7 @@ entries["word/fontTable.xml"] = ET.tostring(table, encoding="utf-8", xml_declara
 rels = ET.Element(f"{{{relationships}}}Relationships")
 ET.SubElement(rels, f"{{{relationships}}}Relationship", {"Id": "plifloFont", "Type": r + "/font", "Target": "fonts/fixture.odttf"})
 entries["word/_rels/fontTable.xml.rels"] = ET.tostring(rels, encoding="utf-8", xml_declaration=True)
-font_bytes = bytearray((Path(__file__).resolve().parent.parent / "crates/cairo-replay/tests/fixtures/font-a.ttf").read_bytes())
+font_bytes = bytearray((Path(__file__).resolve().parent.parent / "crates/pdf-replay/tests/fixtures/font-a.ttf").read_bytes())
 mask = bytes.fromhex("00112233445566778899AABBCCDDEEFF")[::-1]
 for i in range(32):
     font_bytes[i] ^= mask[i % 16]

@@ -6,28 +6,23 @@ import { tmpdir } from "node:os";
 import { execFileSync, spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 
-// 执行真实的 Pliflo 文档代码与 Rust Cairo；只替换 IPC 传输，没有打印命令。
+// 执行真实的 Pliflo Office 准备代码与纯 Rust canvas-pdf-replay；只替换 IPC 传输，没有打印命令。
 const inputs = process.argv.slice(2).map((path) => resolve(path));
-if (!inputs.length) throw new Error("Usage: bun scripts/check-rendering.ts <document> [...]");
-const output = await mkdtemp(join(tmpdir(), "pliflo-cairo-check-"));
+if (!inputs.length)
+  throw new Error("Usage: bun scripts/check-rendering.ts <office-document> [...]");
+const output = await mkdtemp(join(tmpdir(), "pliflo-pdf-check-"));
 const engine = process.env.PLIFLO_RENDER_BROWSER ?? "chromium";
-assert(["chromium", "webkit", "msedge"].includes(engine), "Unsupported test browser");
+assert(["chromium", "chrome", "webkit", "msedge"].includes(engine), "Unsupported test browser");
 assert(
   !(engine === "webkit" && process.env.PLIFLO_RENDER_PROFILE),
   "CPU profiling requires Chromium",
 );
 const csp = JSON.parse(await readFile("src-tauri/tauri.conf.json", "utf8")).app.security.csp;
-const markdown = join(output, "mixed.md");
-await writeFile(
-  markdown,
-  "# 中文 Markdown / Searchable text\n\nMixed English 中文段落。\n\n| Name | Value |\n| --- | --- |\n| 表格 | 123 |\n\n```ts\nconst value = 42;\n```\n",
-);
-inputs.push(markdown);
 const server = await createServer({ server: { port: 0, strictPort: false, open: false } });
 await server.listen();
 const browser = await (engine === "webkit" ? webkit : chromium).launch({
   headless: true,
-  channel: engine === "msedge" ? "msedge" : undefined,
+  channel: engine === "msedge" || engine === "chrome" ? engine : undefined,
 });
 const watchdog = setTimeout(() => {
   void browser.close();
@@ -79,7 +74,7 @@ try {
       const started = performance.now();
       const native = spawnSync(
         resolve(
-          `src-tauri/target/debug/canvas-cairo-pdf${process.platform === "win32" ? ".exe" : ""}`,
+          `src-tauri/target/debug/canvas-pdf-replay${process.platform === "win32" ? ".exe" : ""}`,
         ),
         [manifest, pdf],
         { encoding: "utf8", env: { ...process.env, PLIFLO_FONT_DIAGNOSTICS: "1" } },
@@ -93,6 +88,11 @@ try {
     if (command === "cleanup_render_session" || command === "cancel_vector_pdf") return;
     if (command === "inspect_pdfs")
       return [{ path: (values.paths as string[])[0], name: "pdf", pages: null, sizeBytes: 0 }];
+    if (command === "render_markdown_pdf" || command === "render_image_pdf") {
+      throw new Error(
+        `${command} runs natively in src-tauri (not via Canvas replay); verify with 'vp run test:native'`,
+      );
+    }
     throw new Error(`Unexpected IPC: ${command}`);
   };
   await page.exposeFunction("testInvoke", testInvoke);
@@ -171,10 +171,18 @@ try {
           return prepareDocument(file.info, {
             xlsxSheet: "all",
             xlsxScale: file.xlsxScale,
+            xlsxOrientation: file.xlsxOrientation,
+            xlsxHeaders: file.xlsxHeaders,
+            markdownDensity: "normal",
             imageSizing: "fit",
           });
         },
-        { info, xlsxScale: process.env.PLIFLO_XLSX_SCALE ?? "fit-width" },
+        {
+          info,
+          xlsxScale: process.env.PLIFLO_XLSX_SCALE ?? "fit-width",
+          xlsxOrientation: process.env.PLIFLO_XLSX_ORIENTATION ?? "landscape",
+          xlsxHeaders: process.env.PLIFLO_XLSX_HEADERS === "1",
+        },
       );
       if (profiler) {
         const { profile } = await profiler.send("Profiler.stop");

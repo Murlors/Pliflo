@@ -48,23 +48,23 @@ v1.3.0 的两种架构发布包均声明最低 macOS 15.0；其他版本请以�
 
 ## 支持的格式与边界
 
-| 格式                                | 本地处理方式                                         |
-| ----------------------------------- | ---------------------------------------------------- |
-| PDF                                 | 直接使用原文件                                       |
-| DOCX                                | 通过 `@silurus/ooxml` 解析和分页，生成临时 PDF       |
-| PPTX                                | 通过 `@silurus/ooxml` 渲染幻灯片，保留幻灯片页面尺寸 |
-| XLSX                                | 支持可见工作表选择，以及适应纸宽或 100% 比例分页     |
-| Markdown                            | 使用 `marked` 和轻量分页样式渲染                     |
-| PNG / JPG / JPEG / WebP / GIF / BMP | 按适应纸张或实际大小生成页面                         |
+| 格式                                | 本地处理方式                                                                                      |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------- |
+| PDF                                 | 直接使用原文件（macOS 通过 CoreGraphics 快速读取页数，其余平台使用 `lopdf`）                      |
+| DOCX / DOC                          | 通过 `@silurus/ooxml`（含旧版 Office 插件）解析和分页，生成临时矢量 PDF                           |
+| PPTX / PPT                          | 通过 `@silurus/ooxml`（含旧版 Office 插件）渲染幻灯片，保留幻灯片页面尺寸                         |
+| XLSX / XLS                          | 支持可见工作表选择，以及适应纸宽或 100% 比例分页（`src/lib/xlsx-fit.ts`）                         |
+| Markdown                            | 纯 Rust 原生排版（`pulldown-cmark` + `parley` + `krilla`），支持富文本、跨页代码块/表格与本地图片 |
+| PNG / JPG / JPEG / WebP / GIF / BMP | 纯 Rust 原生直出 PDF（PNG/JPEG/GIF/WebP 零重编码 + 24/32 位 BMP），支持适应纸张或 96 DPI 实际大小 |
 
-非 PDF 文件使用以下链路：
+Office 文档使用以下链路：
 
 ```text
-源文档 → WebView 排版 → Canvas 指令记录 → Rust Cairo/Pango
-       → 临时 PDF → 预览、设置、队列 → macOS/CUPS
+源文档 → WebView 排版 (@silurus/ooxml) → Canvas 指令记录 → 纯 Rust (krilla + parley)
+       → 临时 PDF → 预览、设置、队列 → macOS/CUPS 或 Windows PDFium/GDI
 ```
 
-支持的文字和矢量内容会保留在 PDF 中，不是把整页转成图片。页面与嵌入的 PNG 图片通过二进制 IPC 逐页传输并写入临时目录；文档按顺序准备，过期结果会丢弃，恢复批次时从原文件重新生成临时产物。原生取消在页面之间检查，不支持的 Canvas 操作会明确报错。
+Markdown 与图片跳过 WebView 排版，直接由 `src-tauri/src/native_docs/` 在后台线程生成临时矢量 PDF。支持的文字、曲线、渐变和矢量内容会保留在 PDF 中，不是把整页转成图片。页面与嵌入的 PNG 图片通过二进制 IPC 逐页传输并写入临时目录；文档按顺序准备，过期结果会丢弃，恢复批次时从原文件重新生成临时产物。原生取消在页面之间检查，不支持的 Canvas 操作会明确报错。
 
 XLSX 采用已用区域和缩放模型，支持纵向分页，100% 模式还会按完整列横向分页；单列超过纸宽时明确报错，请改用适应纸宽。此模型**不等同于完整 Excel 打印引擎**，不保证还原打印区域、重复标题及全部页面布局功能。图片缺少可靠物理尺寸信息时，实际大小按 96 DPI 计算。Markdown 不下载远程图片，可以读取本地相对路径图片。
 
@@ -78,10 +78,9 @@ macOS 打印使用 `lp`、`lpstat`、`lpoptions` 和系统 libcups。提交成�
 
 ## 本地开发
 
-需要 macOS、Rust 1.92+、Bun 1.4+、Tauri 2 系统开发环境，以及与 CPU 架构匹配的 Cairo/Pango。CI 使用的 Bun 版本见 `package.json` 和发布工作流。
+需要 macOS、Rust 1.96+、Bun 1.4+ 与 Tauri 2 系统开发环境，**无需安装 Homebrew Cairo/Pango 或任何外部 C/C++ 动态库**。CI 使用的 Bun 版本见 `package.json` 和发布工作流。
 
 ```bash
-brew install pkgconf cairo pango
 bun install --frozen-lockfile
 vp run desktop:dev
 ```
@@ -117,7 +116,7 @@ PLIFLO_RENDER_BROWSER=webkit vp run test:rendering /absolute/path/report.docx
 
 每个渲染会话在 PDF 旁保存 `report.json`、`pdfinfo.txt`、`extracted.txt` 和 `fonts.txt`（请求字体与原生实际选字），并核对生成 PDF 的实际页数与准备结果。Playwright WebKit 是额外的浏览器检查，不等于打包后的 Tauri WKWebView。
 
-DOCX 内嵌 OpenType 字体在每次转换中仅以二进制传输一次。渲染器使用会话独立的字体映射和 FreeType PDF 文字输出，并保留系统字体回退选择，不会全局安装文档字体。FreeType 无法使用的系统字体保留该次 Canvas 文字调用的原生排版，对应的 PDF 文本提取限制仍然适用。需要带 FreeType/Fontconfig 支持的 Pango 1.56+。字体资源适配测试：`vp test run src/lib/document-fonts.test.ts`。
+DOCX 内嵌 OpenType 字体在每次转换中仅以二进制传输一次（CCP2）。渲染器通过纯 Rust `parley`/`fontique` 在内存中建立会话独立的字体集合（macOS 使用 CoreText、Windows 使用 DirectWrite 进行系统回退），并由 `krilla` 生成带 ToUnicode 映射的子集字体，不向磁盘写入临时字体文件，也不全局安装文档字体。字体资源适配测试：`vp test run src/lib/document-fonts.test.ts`。
 
 ## 构建与发布
 
@@ -128,9 +127,9 @@ vp run desktop:build
 vp run desktop:build --app-only
 ```
 
-输出位于 `src-tauri/target/release/bundle/`。脚本会收集实际链接的原生动态库、对构建副本剥离符号、改写库路径并验证完整签名。临时副本在恢复原始可执行文件后清理，原生库清单保存在 `src-tauri/target/native-bundle-manifest.json`。
+输出位于 `src-tauri/target/release/bundle/`。脚本会校验 macOS 二进制仅链接系统库、自动推导最低系统版本、收集第三方许可证并验证完整签名，清单保存在 `src-tauri/target/native-bundle-manifest.json`。
 
-最低 macOS 版本由可执行文件与动态库共同决定，不设置固定版本门禁。不要通过修改版本声明假装支持旧系统，也不要用裸 `tauri build` 替代带原生库打包步骤的脚本。Bun/Node 是构建工具，不随应用附带。
+不要通过修改版本声明假装支持旧系统，也不要用裸 `tauri build` 替代包含校验与声明打包的脚本。Bun/Node 是构建工具，不随应用附带。
 
 自动 CI 仅在推送 `v*` 标签时构建发布；普通分支提交和 PR 不触发检查。发布时保留前端检查、协议测试、Release 模式原生测试和签名验证，成功后仅上传两种架构的 DMG。没有 Rust 构建缓存读写或后台预热任务。
 
@@ -138,25 +137,21 @@ vp run desktop:build --app-only
 
 ## 结构与依赖归属
 
-| 路径                        | 职责                                                |
-| --------------------------- | --------------------------------------------------- |
-| `src/`                      | React 界面、文档布局、设置与生命周期                |
-| `src-tauri/src/`            | Tauri IPC、PDF 会话、打印机与系统任务               |
-| `packages/canvas-recorder/` | 无运行时依赖的 TypeScript Canvas 记录器与 CCP1 协议 |
-| `crates/cairo-replay/`      | Rust Cairo/Pango 渲染、字体处理与命令行入口         |
-| `compat/ooxml/`             | 经过版本和哈希校验的 XLSX 几何扩展                  |
-| `scripts/`                  | 打包、OOXML 构建副本与渲染验证                      |
+| 路径                        | 职责                                                     |
+| --------------------------- | -------------------------------------------------------- |
+| `src/`                      | React 界面、文档布局、设置与生命周期                     |
+| `src-tauri/src/`            | Tauri IPC、PDF 会话、打印机与系统任务                    |
+| `packages/canvas-recorder/` | 无运行时依赖的 TypeScript Canvas 记录器与 CCP1/CCP2 协议 |
+| `crates/pdf-replay/`        | 纯 Rust `krilla` + `parley` 矢量 PDF 渲染器与命令行入口  |
+| `scripts/`                  | 打包与渲染验证脚本                                       |
 
-OOXML 仅由应用负责，记录器和渲染器不重复引入文档解析器。Vite 是 Vite Plus 核心的别名，构建/测试工具不作为 Node 运行时打包进应用。锁文件包数量和本机缓存大小不等于安装包大小。
-
-OOXML 0.87.0 的未使用渲染 Worker 被排除，解析 Worker/WASM 保留；升级时需核对这些别名和 XLSX 扩展。不能直接删掉 Homebrew Cairo 链接的 X11 库来缩小安装包。
+OOXML 仅由应用负责（通过公开 API 使用，无需构建期补丁），记录器和渲染器不重复引入文档解析器。Vite 是 Vite Plus 核心的别名，构建/测试工具不作为 Node 运行时打包进应用。锁文件包数量和本机缓存大小不等于安装包大小。
 
 ## 常见问题
 
-- **找不到 Cairo/Pango**：确认已安装上述 Homebrew 包，PATH 和库的架构匹配。
 - **中文排版与原软件不同**：检查字体安装与回退，核对生成的 PDF。
 - **文档显示不支持的绘制操作**：保留错误信息，提供不含隐私的最小样本，不要忽略错误继续输出。
-- **本地包要求更新的 macOS**：查看原生库清单，发布包与本机包可能使用不同版本的依赖。
+- **查看最低 macOS 版本与原生链接**：查看 `src-tauri/target/native-bundle-manifest.json`，macOS 构建仅链接 Apple 系统库。
 - **没有识别纸盒编号**：打印机驱动可能只报告通用缺纸状态，需在设备或系统打印队列中检查。
 
 ## 文档与许可证
@@ -164,7 +159,6 @@ OOXML 0.87.0 的未使用渲染 Worker 被排除，解析 Worker/WASM 保留；�
 - [贡献指南](CONTRIBUTING.md)：开发、验证与发布步骤。
 - [AGENTS.md](AGENTS.md)：英文维护规则与安全边界。
 - [产品说明](PRODUCT.md) / [设计规范](DESIGN.md)：产品范围与界面约定。
-- [记录器](packages/canvas-recorder/README.md) / [Rust 渲染器](crates/cairo-replay/README.md)：模块接口与支持范围。
-- [OOXML 适配](compat/ooxml/README.md)：工作表宽度计算的版本边界。
+- [记录器](packages/canvas-recorder/README.md) / [Rust 渲染器](crates/pdf-replay/README.md)：模块接口与支持范围。
 
 Pliflo 自有代码采用 [MIT 许可证](LICENSE)。导入模块保留原版权声明；第三方依赖和原生库仍使用各自许可证，见 [第三方说明](THIRD_PARTY_NOTICES.md)。构建会将项目和相关依赖的声明复制到 App 的 `Contents/Resources/third-party`，但这些材料不代表完整的许可证合规审计。
