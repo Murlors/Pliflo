@@ -84,7 +84,7 @@ src-tauri/
 
 ## Verification
 
-Prefer `vp run <task>` for project scripts in `package.json`, including desktop tasks. If `vp` is unavailable on PATH, use `bun x --no-install vp run <task>`. Keep Bun for dependency installation and script runtime; do not bypass the native packaging script.
+Prefer `vp run <task>` for project scripts in `package.json`, including desktop tasks. If `vp` is unavailable on PATH, use `bun x --no-install vp run <task>`. Import `defineConfig` from `vite-plus` and Vitest APIs from `vite-plus/test` rather than bare `vite`/`vitest`. Keep Bun for dependency installation and script runtime; do not bypass the native packaging script.
 
 For routine frontend/documentation changes, use the smallest relevant checks. Before a release or after native printing changes, use the broader set.
 

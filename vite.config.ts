@@ -4,6 +4,9 @@ import { defineConfig, lazyPlugins } from "vite-plus";
 
 // https://vite.dev/config/
 export default defineConfig({
+  staged: {
+    "*": "vp check --fix",
+  },
   // 排除工作区录制模块和携带 WASM/Worker 资源 URL 的 OOXML 包，避免预打包破坏相对资源路径。
   optimizeDeps: {
     exclude: ["@pliflo/canvas-recorder", "@silurus/ooxml", "@silurus/ooxml-legacy-office"],

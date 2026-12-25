@@ -177,7 +177,7 @@ export function PrintSettingsPanel({
       );
     }
     return parts.join(" · ");
-  }, [labels, printerCapabilities?.trays, settings]);
+  }, [labels, printerCapabilities, settings]);
 
   const submitPresetSave = () => {
     onSavePreset(presetNameDraft.trim());

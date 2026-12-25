@@ -10,7 +10,7 @@ submitted to during automated checks.
 ## Native toolchain
 
 Use Rust `x86_64-pc-windows-msvc` (1.96 or newer), Visual Studio 2022 C++ Build
-Tools and Windows SDK, and Bun 1.4.2. PDF generation now uses pure-Rust
+Tools and Windows SDK, and Bun 1.5.0. PDF generation now uses pure-Rust
 `krilla` + `parley` (`crates/pdf-replay`), so **no gvsbuild / Cairo / Pango /
 FreeType / Fontconfig / pkg-config stack is required**. Do not link MSYS2
 UCRT64/MinGW libraries into this application.
