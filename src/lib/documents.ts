@@ -1,8 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createRecordedCanvas, recordingPage } from "./cairo";
-import { documentFonts } from "./document-fonts";
+import type { PageCrop } from "@pliflo/canvas-recorder";
 import type { FontResource } from "@pliflo/canvas-recorder/protocol";
-import type { DocumentFormat, DocumentInfo, DocumentRenderOptions } from "../app/types";
+import type {
+  DocumentFormat,
+  DocumentInfo,
+  DocumentRenderOptions,
+  FontFallback,
+} from "../app/types";
+import { createRecordedCanvas, recordingPage } from "./canvas-pdf";
+import { documentFonts } from "./document-fonts";
 
 const A4 = { widthPt: 595.28, heightPt: 841.89 };
 const LETTER = { widthPt: 612, heightPt: 792 };
@@ -10,16 +16,19 @@ const RENDER_DPI = 144;
 const EMU_PER_POINT = 12_700;
 
 export type FileInfo = { path: string; name: string; sizeBytes: number; inspectionError?: string };
-type RenderedPage = {
-  bytes: Uint8Array;
-};
+type RenderedPage = { bytes: Uint8Array };
 type PageSink = (page: RenderedPage) => Promise<void>;
+type NativePdfResult = { printPath: string; pages: number };
+type FinalizeVectorPdfResult = string | { printPath: string; fontFallbacks?: FontFallback[] };
 
 export const SUPPORTED_EXTENSIONS = [
   "pdf",
   "docx",
+  "doc",
   "pptx",
+  "ppt",
   "xlsx",
+  "xls",
   "md",
   "markdown",
   "png",
@@ -30,14 +39,18 @@ export const SUPPORTED_EXTENSIONS = [
   "bmp",
 ] as const;
 
+function fileExtension(path: string): string {
+  return path.split(".").pop()?.toLowerCase() ?? "";
+}
+
 export function documentFormat(path: string): DocumentFormat | null {
-  const extension = path.split(".").pop()?.toLowerCase();
+  const extension = fileExtension(path);
   if (extension === "pdf") return "pdf";
-  if (extension === "docx") return "docx";
-  if (extension === "pptx") return "pptx";
-  if (extension === "xlsx") return "xlsx";
+  if (extension === "docx" || extension === "doc") return "docx";
+  if (extension === "pptx" || extension === "ppt") return "pptx";
+  if (extension === "xlsx" || extension === "xls") return "xlsx";
   if (extension === "md" || extension === "markdown") return "markdown";
-  if (["png", "jpg", "jpeg", "webp", "gif", "bmp"].includes(extension ?? "")) return "image";
+  if (["png", "jpg", "jpeg", "webp", "gif", "bmp"].includes(extension)) return "image";
   return null;
 }
 
@@ -46,9 +59,11 @@ async function canvasToPage(
   pageWidthPt: number,
   pageHeightPt: number,
   fonts: readonly FontResource[] = [],
+  marginPx = 0,
+  crop?: PageCrop,
 ): Promise<RenderedPage> {
   return {
-    bytes: await recordingPage(canvas, pageWidthPt, pageHeightPt, fonts),
+    bytes: await recordingPage(canvas, pageWidthPt, pageHeightPt, fonts, marginPx, crop),
   };
 }
 
@@ -71,20 +86,11 @@ async function createPdfSession() {
       });
       index += 1;
     },
-    finish: () => invoke<string>("finalize_vector_pdf", { session, count: index }),
+    finish: () => invoke<FinalizeVectorPdfResult>("finalize_vector_pdf", { session, count: index }),
     abort: () => invoke("cleanup_render_session", { session }).catch(() => undefined),
     cancel: () => invoke("cancel_vector_pdf", { session }).catch(() => undefined),
     count: () => index,
   };
-}
-
-async function loadImage(url: string) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error("The image could not be decoded."));
-    image.src = url;
-  });
 }
 
 async function readLocalFile(path: string) {
@@ -92,406 +98,44 @@ async function readLocalFile(path: string) {
   return bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes as never).buffer;
 }
 
-function imageMimeType(path: string) {
-  const extension = path.split(".").pop()?.toLowerCase();
-  if (extension === "jpg" || extension === "jpeg") return "image/jpeg";
-  if (extension === "png") return "image/png";
-  if (extension === "webp") return "image/webp";
-  if (extension === "gif") return "image/gif";
-  if (extension === "bmp") return "image/bmp";
-  return "application/octet-stream";
+/** 按需加载 OOXML 扩展图形/图表/公式/TIFF 插件，不拖慢首屏启动。 */
+async function loadOoxmlPlugins() {
+  const [{ tiff }, { chartEx }, { threeD }, { regionMap }, { math }] = await Promise.all([
+    import("@silurus/ooxml/tiff"),
+    import("@silurus/ooxml/chart-ex"),
+    import("@silurus/ooxml/three-d"),
+    import("@silurus/ooxml/region-map"),
+    import("@silurus/ooxml/math"),
+  ]);
+  return { tiff, chartEx, threeD, regionMap, math };
 }
 
-async function renderImage(path: string, options: DocumentRenderOptions, onPage: PageSink) {
-  const bytes = await readLocalFile(path);
-  const url = URL.createObjectURL(new Blob([bytes], { type: imageMimeType(path) }));
-  let image: HTMLImageElement;
-  try {
-    image = await loadImage(url);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-  const landscape = image.naturalWidth > image.naturalHeight;
-  const page = landscape
-    ? { widthPt: A4.heightPt, heightPt: A4.widthPt }
-    : { widthPt: A4.widthPt, heightPt: A4.heightPt };
-  const pixels = pagePixels(page.widthPt, page.heightPt);
-  const canvas = createRecordedCanvas();
-  canvas.width = pixels.width;
-  canvas.height = pixels.height;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Canvas rendering is unavailable.");
-  context.fillStyle = "#fff";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-
-  const margin = Math.round(36 * (RENDER_DPI / 72));
-  const availableWidth = canvas.width - margin * 2;
-  const availableHeight = canvas.height - margin * 2;
-  const naturalScale = RENDER_DPI / 96;
-  const desiredWidth = image.naturalWidth * naturalScale;
-  const desiredHeight = image.naturalHeight * naturalScale;
-  const fitScale = Math.min(availableWidth / desiredWidth, availableHeight / desiredHeight);
-  const scale = options.imageSizing === "actual" ? Math.min(1, fitScale) : fitScale;
-  const width = desiredWidth * scale;
-  const height = desiredHeight * scale;
-  context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
-  await onPage(await canvasToPage(canvas, page.widthPt, page.heightPt));
-}
-
-function sanitizeMarkdown(html: string) {
-  const parsed = new DOMParser().parseFromString(`<main>${html}</main>`, "text/html");
-  for (const unsafe of parsed.querySelectorAll(
-    "script,style,iframe,object,embed,form,input,button",
-  )) {
-    unsafe.remove();
-  }
-  for (const element of parsed.querySelectorAll("*")) {
-    for (const attribute of [...element.attributes]) {
-      if (attribute.name.toLowerCase().startsWith("on")) element.removeAttribute(attribute.name);
-      if (
-        (attribute.name === "href" || attribute.name === "src") &&
-        /^\s*javascript:/i.test(attribute.value)
-      ) {
-        element.removeAttribute(attribute.name);
-      }
-    }
-  }
-  return parsed.body.firstElementChild?.innerHTML ?? "";
-}
-
-async function inlineMarkdownImages(html: string, sourcePath: string) {
-  const parsed = new DOMParser().parseFromString(`<main>${html}</main>`, "text/html");
-  const normalizedPath = sourcePath.replaceAll("\\", "/");
-  const sourceDir = normalizedPath.slice(0, normalizedPath.lastIndexOf("/") + 1);
-  const objectUrls: string[] = [];
-  for (const image of parsed.querySelectorAll("img")) {
-    const src = image.getAttribute("src")?.trim();
-    if (!src || /^https?:/i.test(src) || src.startsWith("//")) {
-      image.replaceWith(document.createTextNode(image.getAttribute("alt") ?? ""));
-      continue;
-    }
-    if (src.startsWith("data:")) {
-      image.replaceWith(document.createTextNode(image.getAttribute("alt") ?? ""));
-      continue;
-    }
-    try {
-      const relative = decodeURIComponent(src).replaceAll("\\", "/");
-      if (/^(?:\/|[a-z][a-z0-9+.-]*:)/i.test(relative) || relative.split("/").includes(".."))
-        throw new Error("Unsafe image path.");
-      const localPath = `${sourceDir}${relative}`;
-      const objectUrl = URL.createObjectURL(
-        new Blob([await readLocalFile(localPath)], { type: imageMimeType(localPath) }),
-      );
-      objectUrls.push(objectUrl);
-      image.setAttribute("src", objectUrl);
-    } catch {
-      image.replaceWith(document.createTextNode(image.getAttribute("alt") ?? ""));
-    }
-  }
-  return { html: parsed.body.firstElementChild?.innerHTML ?? "", objectUrls };
-}
-
-const MARKDOWN_PAGE = { width: 794, height: 1123, margin: 64, scale: 2 };
-
-function markdownCanvas() {
-  const canvas = createRecordedCanvas();
-  canvas.width = MARKDOWN_PAGE.width * MARKDOWN_PAGE.scale;
-  canvas.height = MARKDOWN_PAGE.height * MARKDOWN_PAGE.scale;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Canvas rendering is unavailable.");
-  context.scale(MARKDOWN_PAGE.scale, MARKDOWN_PAGE.scale);
-  context.fillStyle = "#fff";
-  context.fillRect(0, 0, MARKDOWN_PAGE.width, MARKDOWN_PAGE.height);
-  context.textBaseline = "top";
-  return { canvas, context };
-}
-
-function breakMarkdownLine(context: CanvasRenderingContext2D, text: string, maxWidth: number) {
-  if (!text) return [""];
-  const parts = text.split(/(\s+)/).filter(Boolean);
-  const lines: string[] = [];
-  let line = "";
-  const pushPart = (part: string) => {
-    const next = line ? `${line}${part}` : part.trimStart();
-    if (context.measureText(next).width <= maxWidth) {
-      line = next;
-      return;
-    }
-    if (line.trim()) lines.push(line.trimEnd());
-    line = "";
-    if (context.measureText(part).width <= maxWidth) {
-      line = part.trimStart();
-      return;
-    }
-    for (const character of Array.from(part)) {
-      const candidate = line + character;
-      if (line && context.measureText(candidate).width > maxWidth) {
-        lines.push(line);
-        line = character;
-      } else {
-        line = candidate;
-      }
-    }
-  };
-  for (const part of parts) pushPart(part);
-  if (line.trim() || !lines.length) lines.push(line.trimEnd());
-  return lines;
-}
-
-async function renderMarkdownHtml(html: string, onPage: PageSink) {
-  const parsed = new DOMParser().parseFromString(`<main>${html}</main>`, "text/html");
-  const root = parsed.body.firstElementChild;
-  let current = markdownCanvas();
-  let y = MARKDOWN_PAGE.margin;
-  const left = MARKDOWN_PAGE.margin;
-  const contentWidth = MARKDOWN_PAGE.width - MARKDOWN_PAGE.margin * 2;
-  const bottom = MARKDOWN_PAGE.height - MARKDOWN_PAGE.margin;
-
-  const nextPage = async () => {
-    await onPage(await canvasToPage(current.canvas, A4.widthPt, A4.heightPt));
-    current = markdownCanvas();
-    y = MARKDOWN_PAGE.margin;
-  };
-  const ensure = async (height: number) => {
-    if (y + height > bottom && y > MARKDOWN_PAGE.margin) await nextPage();
-  };
-  const drawLines = async (
-    text: string,
-    options: { font: string; lineHeight: number; color?: string; indent?: number; after?: number },
-  ) => {
-    const indent = options.indent ?? 0;
-    current.context.font = options.font;
-    const lines = breakMarkdownLine(current.context, text.trim(), contentWidth - indent);
-    for (const line of lines) {
-      await ensure(options.lineHeight);
-      current.context.font = options.font;
-      current.context.fillStyle = options.color ?? "#171717";
-      current.context.fillText(line, left + indent, y);
-      y += options.lineHeight;
-    }
-    y += options.after ?? 0;
-  };
-
-  // Markdown puts images inside paragraphs (including linked images). Preserve
-  // text/image order in this block renderer instead of discarding the images
-  // when reading paragraph.textContent.
-  const blocks = Array.from(root?.children ?? []).flatMap((element) => {
-    if (element.tagName !== "P" || !element.querySelector("img")) return [element];
-    const parts: Element[] = [];
-    let text = "";
-    const flush = () => {
-      if (text.trim()) {
-        const paragraph = parsed.createElement("p");
-        paragraph.textContent = text;
-        parts.push(paragraph);
-      }
-      text = "";
-    };
-    const walker = parsed.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (node.nodeType === Node.TEXT_NODE) text += node.textContent ?? "";
-      else if ((node as Element).tagName === "IMG") {
-        flush();
-        parts.push(node as Element);
-      }
-    }
-    flush();
-    return parts;
-  });
-  for (const element of blocks) {
-    const tag = element.tagName.toLowerCase();
-    if (/^h[1-4]$/.test(tag)) {
-      const level = Number(tag[1]);
-      const size = [0, 28, 23, 19, 16][level];
-      if (y > MARKDOWN_PAGE.margin) y += 8;
-      await drawLines(element.textContent ?? "", {
-        font: `600 ${size}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`,
-        lineHeight: Math.round(size * 1.25),
-        after: 10,
-      });
-      continue;
-    }
-    if (tag === "p") {
-      await drawLines(element.textContent ?? "", {
-        font: '14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-        lineHeight: 22,
-        after: 12,
-      });
-      continue;
-    }
-    if (tag === "ul" || tag === "ol") {
-      let index = 1;
-      for (const item of Array.from(element.children)) {
-        const prefix = tag === "ol" ? `${index}. ` : "• ";
-        await drawLines(`${prefix}${item.textContent ?? ""}`, {
-          font: '14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-          lineHeight: 22,
-          indent: 16,
-          after: 3,
-        });
-        index += 1;
-      }
-      y += 8;
-      continue;
-    }
-    if (tag === "blockquote") {
-      current.context.font = '14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      const lines = breakMarkdownLine(
-        current.context,
-        element.textContent?.trim() ?? "",
-        contentWidth - 22,
-      );
-      for (const line of lines) {
-        await ensure(22);
-        current.context.font = '14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-        current.context.fillStyle = "#d4d4d4";
-        current.context.fillRect(left, y, 3, 22);
-        current.context.fillStyle = "#525252";
-        current.context.fillText(line, left + 14, y);
-        y += 22;
-      }
-      y += 10;
-      continue;
-    }
-    if (tag === "pre") {
-      current.context.font = "12px SFMono-Regular, Menlo, monospace";
-      const lines = (element.textContent ?? "")
-        .replace(/\n$/, "")
-        .split("\n")
-        .flatMap((line) => breakMarkdownLine(current.context, line, contentWidth - 24));
-      y += 8;
-      for (const line of lines) {
-        await ensure(18);
-        current.context.font = "12px SFMono-Regular, Menlo, monospace";
-        current.context.fillStyle = "#f5f5f5";
-        current.context.fillRect(left, y, contentWidth, 18);
-        current.context.fillStyle = "#262626";
-        current.context.fillText(line, left + 12, y);
-        y += 18;
-      }
-      y += 14;
-      continue;
-    }
-    if (tag === "table") {
-      const rows = Array.from(element.querySelectorAll("tr"));
-      const columnCount = Math.max(1, ...rows.map((row) => row.children.length));
-      const columnWidth = contentWidth / columnCount;
-      current.context.font = '12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      for (const row of rows) {
-        current.context.font = '12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-        const cells = Array.from(row.children);
-        const cellLines = cells.map((cell) =>
-          breakMarkdownLine(current.context, cell.textContent?.trim() ?? "", columnWidth - 16),
-        );
-        const lineCount = Math.max(1, ...cellLines.map((lines) => lines.length));
-        const fullHeight = Math.max(30, lineCount * 18 + 12);
-        // A row taller than a page must split; use the remaining space so its
-        // header is not stranded on the previous page.
-        await ensure(fullHeight > bottom - MARKDOWN_PAGE.margin ? 30 : fullHeight);
-        for (let offset = 0; offset < lineCount;) {
-          await ensure(30);
-          const count = Math.min(
-            lineCount - offset,
-            Math.max(1, Math.floor((bottom - y - 12) / 18)),
-          );
-          const rowHeight = Math.max(30, count * 18 + 12);
-          current.context.font = '12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-          for (let column = 0; column < columnCount; column += 1) {
-            const x = left + column * columnWidth;
-            if (cells[column]?.tagName.toLowerCase() === "th") {
-              current.context.fillStyle = "#f5f5f5";
-              current.context.fillRect(x, y, columnWidth, rowHeight);
-            }
-            current.context.strokeStyle = "#d4d4d4";
-            current.context.strokeRect(x, y, columnWidth, rowHeight);
-            current.context.fillStyle = "#171717";
-            let cellY = y + 6;
-            for (const line of (cellLines[column] ?? []).slice(offset, offset + count)) {
-              current.context.fillText(line, x + 8, cellY);
-              cellY += 18;
-            }
-          }
-          y += rowHeight;
-          offset += count;
-        }
-      }
-      y += 14;
-      continue;
-    }
-    if (tag === "img") {
-      const src = element.getAttribute("src");
-      if (!src) continue;
-      try {
-        const image = await loadImage(src);
-        const maxHeight = Math.min(700, bottom - MARKDOWN_PAGE.margin);
-        const scale = Math.min(
-          1,
-          contentWidth / image.naturalWidth,
-          maxHeight / image.naturalHeight,
-        );
-        const width = image.naturalWidth * scale;
-        const height = image.naturalHeight * scale;
-        await ensure(height + 14);
-        current.context.drawImage(image, left, y, width, height);
-        y += height + 14;
-      } catch {
-        await drawLines(element.getAttribute("alt") ?? "", {
-          font: '14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-          lineHeight: 22,
-          color: "#737373",
-          after: 12,
-        });
-      }
-      continue;
-    }
-    if (tag === "hr") {
-      await ensure(20);
-      y += 7;
-      current.context.strokeStyle = "#d4d4d4";
-      current.context.beginPath();
-      current.context.moveTo(left, y);
-      current.context.lineTo(left + contentWidth, y);
-      current.context.stroke();
-      y += 13;
-      continue;
-    }
-    await drawLines(element.textContent ?? "", {
-      font: '14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-      lineHeight: 22,
-      after: 12,
-    });
-  }
-  await onPage(await canvasToPage(current.canvas, A4.widthPt, A4.heightPt));
-}
-
-async function renderMarkdown(path: string, onPage: PageSink) {
-  const { marked } = await import("marked");
-  const source = new TextDecoder().decode(await readLocalFile(path));
-  const prepared = await inlineMarkdownImages(
-    sanitizeMarkdown(await marked.parse(source, { gfm: true, breaks: false })),
-    path,
-  );
-  try {
-    await renderMarkdownHtml(prepared.html, onPage);
-  } finally {
-    for (const objectUrl of prepared.objectUrls) URL.revokeObjectURL(objectUrl);
-  }
-}
-
-async function renderDocx(path: string, onPage: PageSink) {
-  const { DocxDocument } = await import("@silurus/ooxml/docx");
+async function renderDocx(path: string, onPage: PageSink, signal?: AbortSignal) {
+  const ext = fileExtension(path);
+  const [{ DocxDocument }, plugins, legacyDoc] = await Promise.all([
+    import("@silurus/ooxml/docx"),
+    loadOoxmlPlugins(),
+    ext === "doc" ? import("@silurus/ooxml-legacy-office/doc").then((m) => m.legacyDoc) : undefined,
+  ]);
+  signal?.throwIfAborted();
   const doc = await DocxDocument.load(await readLocalFile(path), {
     mode: "main",
+    ...plugins,
+    ...(legacyDoc ? { legacyDoc } : {}),
   });
   try {
+    signal?.throwIfAborted();
     await doc.waitUntilLayoutComplete();
+    signal?.throwIfAborted();
     const fonts = await documentFonts(doc.document.embeddedFonts ?? [], (part) =>
       doc.getFontBytes(part),
     );
     for (let index = 0; index < doc.pageCount; index += 1) {
+      signal?.throwIfAborted();
       const size = doc.pageSize(index);
       const canvas = createRecordedCanvas();
       await doc.renderPage(canvas, index, { width: Math.round(size.widthPt * 2), dpr: 1 });
+      signal?.throwIfAborted();
       await onPage(
         await canvasToPage(canvas, size.widthPt, size.heightPt, index === 0 ? fonts : []),
       );
@@ -501,18 +145,30 @@ async function renderDocx(path: string, onPage: PageSink) {
   }
 }
 
-async function renderPptx(path: string, onPage: PageSink) {
-  const { PptxPresentation } = await import("@silurus/ooxml/pptx");
+async function renderPptx(path: string, onPage: PageSink, signal?: AbortSignal) {
+  const ext = fileExtension(path);
+  const [{ PptxPresentation }, plugins, legacyPpt] = await Promise.all([
+    import("@silurus/ooxml/pptx"),
+    loadOoxmlPlugins(),
+    ext === "ppt" ? import("@silurus/ooxml-legacy-office/ppt").then((m) => m.legacyPpt) : undefined,
+  ]);
+  signal?.throwIfAborted();
   const presentation = await PptxPresentation.load(await readLocalFile(path), {
     mode: "main",
+    ...plugins,
+    ...(legacyPpt ? { legacyPpt } : {}),
   });
   try {
+    signal?.throwIfAborted();
     await presentation.waitUntilLayoutComplete();
+    signal?.throwIfAborted();
     const widthPt = presentation.slideWidth / EMU_PER_POINT;
     const heightPt = presentation.slideHeight / EMU_PER_POINT;
     for (let index = 0; index < presentation.slideCount; index += 1) {
+      signal?.throwIfAborted();
       const canvas = createRecordedCanvas();
       await presentation.renderSlide(canvas, index, { width: 1600, dpr: 1 });
+      signal?.throwIfAborted();
       await onPage(await canvasToPage(canvas, widthPt, heightPt));
     }
   } finally {
@@ -520,7 +176,10 @@ async function renderPptx(path: string, onPage: PageSink) {
   }
 }
 
-function xlsxUsedBounds(sheet: { rows: Array<{ index: number; cells: Array<{ col: number }> }> }) {
+function xlsxUsedBounds(sheet: {
+  rows: Array<{ index: number; cells: Array<{ col: number }> }>;
+  mergeCells?: Array<{ bottom: number; right: number }>;
+}) {
   let maxRow = 0;
   let maxCol = 0;
   for (const row of sheet.rows) {
@@ -528,16 +187,46 @@ function xlsxUsedBounds(sheet: { rows: Array<{ index: number; cells: Array<{ col
     maxRow = Math.max(maxRow, row.index);
     for (const cell of row.cells) maxCol = Math.max(maxCol, cell.col);
   }
-  return { rows: Math.max(1, maxRow + 1), cols: Math.max(1, maxCol + 1) };
+  for (const merge of sheet.mergeCells ?? []) {
+    maxRow = Math.max(maxRow, merge.bottom);
+    maxCol = Math.max(maxCol, merge.right);
+  }
+  // @silurus/ooxml 的 row.index / cell.col / ViewportRange 均为 1-based。
+  return { rows: Math.max(1, maxRow), cols: Math.max(1, maxCol) };
 }
 
-async function renderXlsx(path: string, options: DocumentRenderOptions, onPage: PageSink) {
-  const [{ XlsxWorkbook }, { fitWorksheetWidth, worksheetColumnPages }] = await Promise.all([
+async function renderXlsx(
+  path: string,
+  options: DocumentRenderOptions,
+  onPage: PageSink,
+  signal?: AbortSignal,
+) {
+  const ext = fileExtension(path);
+  const [
+    { XlsxWorkbook },
+    {
+      COL_HEADER_PX,
+      ROW_HEADER_PX,
+      columnBasePixels,
+      fitWorksheetPage,
+      fitWorksheetWidth,
+      rowBasePixels,
+      sumScaledPixels,
+      worksheetColumnPages,
+    },
+    plugins,
+    legacyXls,
+  ] = await Promise.all([
     import("@silurus/ooxml/xlsx"),
     import("./xlsx-fit"),
+    loadOoxmlPlugins(),
+    ext === "xls" ? import("@silurus/ooxml-legacy-office/xls").then((m) => m.legacyXls) : undefined,
   ]);
+  signal?.throwIfAborted();
   const workbook = await XlsxWorkbook.load(await readLocalFile(path), {
     mode: "main",
+    ...plugins,
+    ...(legacyXls ? { legacyXls } : {}),
   });
   try {
     const sheetIndexes =
@@ -546,53 +235,134 @@ async function renderXlsx(path: string, options: DocumentRenderOptions, onPage: 
             (index) => !workbook.isHidden(index),
           )
         : [options.xlsxSheet];
+    const showHeaders = options.xlsxHeaders === true;
     for (const sheetIndex of sheetIndexes) {
+      signal?.throwIfAborted();
       const sheet = await workbook.getWorksheet(sheetIndex);
       if (sheet.isChartSheet || sheet.isDialogSheet || sheet.parseError) continue;
       const used = xlsxUsedBounds(sheet);
-      const rowsByIndex = new Map(sheet.rows.map((row) => [row.index, row]));
-      const page = { widthPt: A4.heightPt, heightPt: A4.widthPt };
+      const colPixels = columnBasePixels(sheet, used.cols);
+      const rPixels = rowBasePixels(sheet, used.rows);
+      const page =
+        options.xlsxOrientation === "portrait"
+          ? A4
+          : { widthPt: A4.heightPt, heightPt: A4.widthPt };
       const pixels = pagePixels(page.widthPt, page.heightPt);
       const margin = 48;
+      const innerWidth = pixels.width - margin * 2;
+      const innerHeight = pixels.height - margin * 2;
+      // OOXML 渲染器以 96 DPI 为基准像素；144 DPI 画布下真实 100% 物理尺寸对应 1.5x。
+      const nativeScale = RENDER_DPI / 96;
+      const maxFitScale = nativeScale * 1.35;
       const cellScale =
         options.xlsxScale === "actual"
-          ? 1
-          : fitWorksheetWidth(sheet, used.cols, pixels.width, margin);
-      const availableHeight = (pixels.height - margin * 2) / cellScale;
+          ? nativeScale
+          : options.xlsxScale === "fit-page"
+            ? fitWorksheetPage(
+                sheet,
+                used.rows,
+                used.cols,
+                innerWidth,
+                innerHeight,
+                maxFitScale,
+                showHeaders,
+              )
+            : fitWorksheetWidth(sheet, used.cols, innerWidth, maxFitScale, showHeaders);
+
+      const headerW = Math.round(ROW_HEADER_PX * cellScale);
+      const headerH = Math.round(COL_HEADER_PX * cellScale);
       const columnPages =
         options.xlsxScale === "actual"
-          ? worksheetColumnPages(sheet, used.cols, pixels.width - margin * 2)
-          : [{ col: 0, cols: used.cols }];
-      let startRow = 0;
-      while (startRow < used.rows) {
-        let height = 0;
-        let endRow = startRow;
-        while (endRow < used.rows) {
-          const row = rowsByIndex.get(endRow);
-          const rowHeightPt = row?.height ?? sheet.rowHeights[endRow] ?? sheet.defaultRowHeight;
-          const rowHeightPx = Math.max(12, (rowHeightPt * 96) / 72);
-          if (endRow > startRow && height + rowHeightPx > availableHeight) break;
-          height += rowHeightPx;
-          endRow += 1;
+          ? worksheetColumnPages(sheet, used.cols, innerWidth, nativeScale, showHeaders)
+          : [{ col: 1, cols: used.cols }];
+
+      // 自动沿用原表冻结首行作为跨页重复表头（fit-page 本身单页全显，无需冻结分栏）。
+      const candidateFreeze =
+        options.xlsxScale === "fit-page" || sheet.freezeRows <= 0 || sheet.freezeRows >= used.rows
+          ? 0
+          : sheet.freezeRows;
+      const candidateFreezePx = candidateFreeze
+        ? sumScaledPixels(rPixels, 1, candidateFreeze, cellScale)
+        : 0;
+      const effectiveFreezeRows =
+        candidateFreeze > 0 && candidateFreezePx <= innerHeight * 0.45 ? candidateFreeze : 0;
+      const frozenHeightPx = effectiveFreezeRows ? candidateFreezePx : 0;
+
+      const bodyBudgetPx = Math.max(24, innerHeight - (showHeaders ? headerH : 0) - frozenHeightPx);
+
+      // 计算纵向分页区间（1-based 闭区间 [startRow, endRow]）。
+      const rowPages: Array<{ startRow: number; rows: number }> = [];
+      if (options.xlsxScale === "fit-page") {
+        rowPages.push({ startRow: 1, rows: used.rows });
+      } else {
+        let startRow = effectiveFreezeRows + 1;
+        while (startRow <= used.rows) {
+          let heightPx = 0;
+          let endRow = startRow;
+          while (endRow <= used.rows) {
+            const nextPx = Math.round(rPixels[endRow - 1] * cellScale);
+            if (endRow > startRow && heightPx + nextPx > bodyBudgetPx) break;
+            heightPx += nextPx;
+            endRow += 1;
+          }
+          rowPages.push({ startRow, rows: Math.max(1, endRow - startRow) });
+          startRow = Math.max(endRow, startRow + 1);
         }
+      }
+
+      for (const rowSlice of rowPages) {
+        const bodyHeightPx = sumScaledPixels(rPixels, rowSlice.startRow, rowSlice.rows, cellScale);
+        const contentHeightPx = Math.min(
+          innerHeight - (showHeaders ? headerH : 0),
+          frozenHeightPx + bodyHeightPx,
+        );
         for (const columns of columnPages) {
+          signal?.throwIfAborted();
+          const contentWidthPx = Math.min(
+            innerWidth - (showHeaders ? headerW : 0),
+            sumScaledPixels(colPixels, columns.col, columns.cols, cellScale),
+          );
           const canvas = createRecordedCanvas();
           await workbook.renderViewport(
             canvas,
             sheetIndex,
-            { row: startRow, ...columns, rows: Math.max(1, endRow - startRow) },
             {
-              width: pixels.width,
-              height: pixels.height,
+              row: rowSlice.startRow,
+              col: columns.col,
+              rows: rowSlice.rows,
+              cols: columns.cols,
+            },
+            {
+              // 紧贴实际有效行列裁定画布尺寸，不再画出数据之外的多余空白网格。
+              width: headerW + contentWidthPx + 2,
+              height: headerH + contentHeightPx + 2,
               dpr: 1,
               cellScale,
-              scrollOffsetX: -margin,
-              scrollOffsetY: -margin,
+              freezeRows: effectiveFreezeRows,
+              scrollOffsetX: 0,
+              scrollOffsetY: 0,
             },
           );
-          await onPage(await canvasToPage(canvas, page.widthPt, page.heightPt));
+          signal?.throwIfAborted();
+          const crop = showHeaders
+            ? {
+                x: 0,
+                y: 0,
+                width: headerW + contentWidthPx + 1,
+                height: headerH + contentHeightPx + 1,
+                outputWidth: pixels.width,
+                outputHeight: pixels.height,
+              }
+            : {
+                x: headerW,
+                y: headerH,
+                width: contentWidthPx + 1,
+                height: contentHeightPx + 1,
+                outputWidth: pixels.width,
+                outputHeight: pixels.height,
+              };
+          await onPage(await canvasToPage(canvas, page.widthPt, page.heightPt, [], margin, crop));
         }
-        startRow = Math.max(endRow, startRow + 1);
       }
     }
     return { sheetNames: workbook.sheetNames };
@@ -617,6 +387,31 @@ export async function prepareDocument(
     return { ...pdf, printPath: file.path, format, generated: false };
   }
 
+  // 图片与 Markdown 走纯 Rust 后台线程直出矢量 PDF，完全绕过 WebView/Canvas。
+  if (format === "image" || format === "markdown") {
+    const rendered =
+      format === "image"
+        ? await invoke<NativePdfResult>("render_image_pdf", {
+            path: file.path,
+            sizing: options.imageSizing,
+          })
+        : await invoke<NativePdfResult>("render_markdown_pdf", {
+            path: file.path,
+            density: options.markdownDensity,
+          });
+    if (signal?.aborted) {
+      await cleanupGeneratedDocument({ generated: true, printPath: rendered.printPath });
+      signal.throwIfAborted();
+    }
+    return {
+      ...file,
+      printPath: rendered.printPath,
+      pages: rendered.pages,
+      format,
+      generated: true,
+    };
+  }
+
   const session = await createPdfSession();
   const cancel = () => {
     void session.cancel();
@@ -630,17 +425,21 @@ export async function prepareDocument(
   let sheetNames: string[] | undefined;
   try {
     signal?.throwIfAborted();
-    if (format === "docx") await renderDocx(file.path, onPage);
-    else if (format === "pptx") await renderPptx(file.path, onPage);
-    else if (format === "xlsx") {
-      const rendered = await renderXlsx(file.path, options, onPage);
+    if (format === "docx") await renderDocx(file.path, onPage, signal);
+    else if (format === "pptx") await renderPptx(file.path, onPage, signal);
+    else {
+      const rendered = await renderXlsx(file.path, options, onPage, signal);
       sheetNames = rendered.sheetNames;
-    } else if (format === "markdown") await renderMarkdown(file.path, onPage);
-    else await renderImage(file.path, options, onPage);
+    }
 
     signal?.throwIfAborted();
-    const printPath = await session.finish();
+    const finalized = await session.finish();
     signal?.throwIfAborted();
+    const printPath = typeof finalized === "string" ? finalized : finalized.printPath;
+    const fontFallbacks =
+      typeof finalized === "string" || !finalized.fontFallbacks?.length
+        ? undefined
+        : finalized.fontFallbacks;
     return {
       ...file,
       printPath,
@@ -648,6 +447,7 @@ export async function prepareDocument(
       format,
       generated: true,
       sheetNames,
+      fontFallbacks,
     };
   } catch (error) {
     await session.abort();

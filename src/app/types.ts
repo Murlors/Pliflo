@@ -1,5 +1,10 @@
 export type DocumentFormat = "pdf" | "docx" | "pptx" | "xlsx" | "markdown" | "image";
 
+export type FontFallback = {
+  requested: string;
+  actual: string;
+};
+
 export type DocumentInfo = {
   path: string;
   printPath: string;
@@ -9,11 +14,15 @@ export type DocumentInfo = {
   format: DocumentFormat;
   generated: boolean;
   sheetNames?: string[];
+  fontFallbacks?: FontFallback[];
 };
 
 export type DocumentRenderOptions = {
   xlsxSheet: "all" | number;
-  xlsxScale: "fit-width" | "actual";
+  xlsxScale: "fit-width" | "fit-page" | "actual";
+  xlsxOrientation: "landscape" | "portrait";
+  xlsxHeaders: boolean;
+  markdownDensity: "normal" | "compact";
   imageSizing: "fit" | "actual";
 };
 
@@ -40,8 +49,11 @@ export type JobState =
   | "unconfirmed"
   | "failed";
 
+export type QueueFilter = "all" | "ready" | "active" | "attention";
+
 export type PrintSettings = {
   copies: number;
+  collate: boolean;
   duplex: "none" | "long" | "short";
   color: "auto" | "color" | "grayscale";
   orientation: "auto" | "portrait" | "landscape";
@@ -55,9 +67,19 @@ export type PrintSettings = {
   quality: "printer" | "draft" | "normal" | "high";
 };
 
+export type PrintPreset = {
+  id: string;
+  name: string;
+  builtIn?: boolean;
+  settings: Partial<PrintSettings>;
+};
+
 export type QueueItem = DocumentInfo & {
   id: string;
+  /** 始终保持为当前生效的完整打印参数（批次默认 + 单文件定制）。 */
   settings: PrintSettings;
+  /** 仅记录当前文件相对批次默认显式修改过的字段，避免批量修改静默覆盖单文件定制。 */
+  overrides?: Partial<PrintSettings>;
   renderOptions: DocumentRenderOptions;
   state: JobState;
   preparing?: boolean;

@@ -1,6 +1,7 @@
 import { FileText, X } from "lucide-react";
-import type { JobState, QueueItem } from "../app/types";
 import type { COPY } from "../app/i18n";
+import type { JobState, QueueItem } from "../app/types";
+import { useDialogModal } from "../hooks/useDialogModal";
 import { canRetryJob } from "../lib/print";
 import { describeReasons } from "../lib/printer-status";
 import { PrintSummary } from "./PrintSummary";
@@ -27,85 +28,123 @@ export function HistoryDrawer({
   canRetry,
   onInspect,
 }: HistoryDrawerProps) {
+  const ref = useDialogModal(onClose);
+
   return (
-    <div className="history-drawer absolute right-3 top-18 z-50 max-h-[calc(100vh-84px)] w-100 max-w-[90vw] overflow-auto">
-      <div className="drawer-heading flex min-h-16.5 items-center justify-between gap-3 px-2.5 py-3 pl-3.5">
-        <div>
-          <h2>{labels.printHistory}</h2>
-          <span className="panel-caption">{labels.historyCaption}</span>
-        </div>
-        <button
-          className="icon-button"
-          type="button"
-          aria-label={labels.closeHistory}
-          onClick={onClose}
-        >
-          <X size={17} />
-        </button>
-      </div>
-      {!items.length ? (
-        <div className="drawer-empty px-3.5 py-11 text-center text-sm">{labels.historyEmpty}</div>
-      ) : (
-        items.map((item) => (
-          <details
-            className="history-row px-2.5 py-2"
-            key={item.id}
-            onToggle={(event) => {
-              if (event.currentTarget.open) onInspect(item);
-            }}
+    <dialog
+      ref={ref}
+      {...({ closedby: "any" } as Record<string, string>)}
+      className="drawer-dialog w-100 max-w-[92vw]"
+      aria-labelledby="history-drawer-title"
+    >
+      <div className="flex h-full flex-col">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3.5">
+          <div>
+            <h2
+              id="history-drawer-title"
+              className="m-0 text-lg font-semibold tracking-tight text-ink"
+            >
+              {labels.printHistory}
+            </h2>
+            <span className="mt-0.5 block text-xs text-muted">{labels.historyCaption}</span>
+          </div>
+          <button
+            className="icon-button"
+            type="button"
+            aria-label={labels.closeHistory}
+            onClick={onClose}
           >
-            <summary className="flex min-h-10.5 cursor-pointer items-center gap-2">
-              <FileText size={16} />
-              <span className="flex min-w-0 flex-1 flex-col gap-0.75">
-                <strong className="truncate text-sm">{item.name}</strong>
-                <small className="text-xs">
-                  {stateLabel[item.state]}
-                  {item.systemJobId ? ` · ${item.systemJobId}` : ""}
-                </small>
-              </span>
-              <StatusIcon state={item.state} />
-            </summary>
-            <div className="px-2 pb-2 pt-3 text-xs leading-relaxed break-words">
-              <strong>
-                {item.submittedSettings ? labels.submittedSettings : labels.legacySettings}
-              </strong>
-              <PrintSummary settings={item.submittedSettings ?? item.settings} labels={labels} />
-              <p>
-                {labels.printer}: {item.submittedPrinter ?? labels.unknownPrinter}
-              </p>
-              {item.submittedAt && (
-                <p>
-                  {labels.submittedAt}: {new Date(item.submittedAt).toLocaleString(locale)}
-                </p>
-              )}
-              <strong>{labels.systemReasons}</strong>
-              <p>
-                {describeReasons(item.systemReasons ?? [], labels).join(" · ") ||
-                  labels.noSystemReasons}
-              </p>
-              {!!item.systemReasons?.length && (
-                <p className="system-reason-code">{item.systemReasons.join(", ")}</p>
-              )}
-              {item.systemMessage && <p>{item.systemMessage}</p>}
-              {item.statusUnavailable && <p className="file-error">{labels.statusUnavailable}</p>}
-              {item.error && <p className="file-error">{item.error}</p>}
-              {canRetryJob(item) && (
-                <>
-                  <p>{labels.retryWarning}</p>
-                  <button
-                    className="secondary-action px-3 py-2"
-                    type="button"
-                    disabled={!canRetry(item)}
-                    onClick={() => onRetry(item)}
-                  >
-                    {labels.retry}
-                  </button>
-                </>
-              )}
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="scroller min-h-0 flex-1 overflow-auto">
+          {!items.length ? (
+            <div className="px-4 py-14 text-center text-sm text-muted">{labels.historyEmpty}</div>
+          ) : (
+            <div className="divide-y divide-line">
+              {items.map((item) => (
+                <details
+                  className="disclosure-card px-4 py-2.5 transition-colors hover:bg-surface-hover"
+                  key={item.id}
+                  onToggle={(event) => {
+                    if (event.currentTarget.open) onInspect(item);
+                  }}
+                >
+                  <summary className="flex min-h-10 items-center gap-2.5">
+                    <FileText size={15} className="shrink-0 text-muted" aria-hidden="true" />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <strong className="truncate text-[13px] font-medium text-ink">
+                        {item.name}
+                      </strong>
+                      <small className="text-xs tabular-nums text-muted">
+                        {stateLabel[item.state]}
+                        {item.systemJobId ? ` · ${item.systemJobId}` : ""}
+                      </small>
+                    </span>
+                    <span
+                      className={`job-state inline-flex shrink-0 items-center gap-1 px-1.5 py-0.5 text-[11px] leading-none state-${item.state}`}
+                    >
+                      <StatusIcon state={item.state} />
+                      <span>{stateLabel[item.state]}</span>
+                    </span>
+                  </summary>
+
+                  <div className="field-card mt-2.5 space-y-1.5 p-3 text-xs leading-relaxed break-words">
+                    <strong className="block text-ink">
+                      {item.submittedSettings ? labels.submittedSettings : labels.legacySettings}
+                    </strong>
+                    <PrintSummary
+                      settings={item.submittedSettings ?? item.settings}
+                      labels={labels}
+                    />
+                    <p className="m-0 text-muted">
+                      {labels.printer}:{" "}
+                      <span className="text-ink">
+                        {item.submittedPrinter ?? labels.unknownPrinter}
+                      </span>
+                    </p>
+                    {item.submittedAt && (
+                      <p className="m-0 tabular-nums text-muted">
+                        {labels.submittedAt}:{" "}
+                        <span className="text-ink">
+                          {new Date(item.submittedAt).toLocaleString(locale)}
+                        </span>
+                      </p>
+                    )}
+                    <strong className="block pt-1 text-ink">{labels.systemReasons}</strong>
+                    <p className="m-0 text-muted">
+                      {describeReasons(item.systemReasons ?? [], labels).join(" · ") ||
+                        labels.noSystemReasons}
+                    </p>
+                    {!!item.systemReasons?.length && (
+                      <p className="m-0 text-[11px] text-muted">{item.systemReasons.join(", ")}</p>
+                    )}
+                    {item.systemMessage && <p className="m-0 text-muted">{item.systemMessage}</p>}
+                    {item.statusUnavailable && (
+                      <p className="m-0 text-status-err">{labels.statusUnavailable}</p>
+                    )}
+                    {item.error && <p className="m-0 text-status-err">{item.error}</p>}
+                    {canRetryJob(item) && (
+                      <div className="pt-1.5">
+                        <p className="m-0 mb-2 text-muted">{labels.retryWarning}</p>
+                        <button
+                          className="surface-button h-8 px-3 text-xs font-medium"
+                          type="button"
+                          disabled={!canRetry(item)}
+                          onClick={() => onRetry(item)}
+                        >
+                          {labels.retry}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </details>
+              ))}
             </div>
-          </details>
-        ))
-      )}
-    </div>
+          )}
+        </div>
+      </div>
+    </dialog>
   );
 }

@@ -5,21 +5,21 @@ export default defineConfig({
   presets: [presetWind3()],
   theme: {
     colors: {
-      ink: "var(--ink)",
-      muted: "var(--muted)",
+      canvas: "var(--canvas)",
+      island: "var(--island)",
+      surface: "var(--surface)",
+      "surface-hover": "var(--surface-hover)",
       line: "var(--line)",
       "line-strong": "var(--line-strong)",
-      paper: "var(--paper)",
-      "paper-soft": "var(--paper-soft)",
-      acid: "var(--acid)",
-      "acid-strong": "var(--acid-strong)",
-      danger: "var(--danger)",
+      ink: "var(--ink)",
+      muted: "var(--muted)",
+      accent: "var(--accent)",
+      "accent-ink": "var(--accent-ink)",
+      "accent-soft": "var(--accent-soft)",
+      "accent-text": "var(--accent-text)",
+      "status-ok": "var(--status-ok-fg)",
+      "status-warn": "var(--status-warn-fg)",
+      "status-err": "var(--status-err-fg)",
     },
-  },
-  shortcuts: {
-    "ui-icon-button":
-      "inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line bg-transparent transition-colors duration-150",
-    "ui-control":
-      "min-h-9 rounded-lg border border-line bg-paper-soft text-sm text-ink transition-colors duration-150",
   },
 });

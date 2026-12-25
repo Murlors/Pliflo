@@ -22,15 +22,15 @@
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
     "desktop:build": "bun scripts/desktop-build.ts",
-    "test:rendering": "cargo build -p canvas-cairo-replay --bin canvas-cairo-pdf --locked && bun scripts/check-rendering.ts"
+    "test:rendering": "cargo build -p canvas-pdf-replay --bin canvas-pdf-replay --locked && bun scripts/check-rendering.ts"
   },
   "dependencies": {
     "@pliflo/canvas-recorder": "workspace:*",
-    "@silurus/ooxml": "0.87.0",
+    "@silurus/ooxml": "0.91.2",
+    "@silurus/ooxml-legacy-office": "0.91.2",
     "@tauri-apps/api": "^2.11.1",
     "@tauri-apps/plugin-dialog": "^2.7.3",
     "lucide-react": "^1.47.0",
-    "marked": "^18.0.13",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },

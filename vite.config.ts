@@ -1,32 +1,12 @@
 import react from "@vitejs/plugin-react";
 import UnoCSS from "@unocss/vite";
 import { defineConfig, lazyPlugins } from "vite-plus";
-import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
-
-const ooxml = resolve("node_modules/.cache/pliflo-ooxml");
-// 在启动前生成经版本和哈希校验的 OOXML 构建副本。
-execFileSync("bun", ["run", "scripts/prepare-ooxml.ts"], { stdio: "inherit" });
 
 // https://vite.dev/config/
 export default defineConfig({
-  // 共享 TS 模块引用宿主提供的 OOXML 构建资源，交给常规解析器而非依赖预打包。
-  optimizeDeps: { exclude: ["@pliflo/canvas-recorder"] },
-  resolve: {
-    alias: [
-      // 固定 0.87.0 的三个渲染 Worker 入口；解析器 Worker/WASM 保持原样。
-      {
-        find: /^\.\/render-worker-host-(BfbnEChF|DNL9dWRh|IkHrYOci)\.js$/,
-        replacement: resolve("src/lib/ooxml-main-only.ts"),
-      },
-      { find: "@silurus/ooxml/docx", replacement: resolve(ooxml, "dist/docx.mjs") },
-      { find: "@silurus/ooxml/pptx", replacement: resolve(ooxml, "dist/pptx.mjs") },
-      { find: "@silurus/ooxml/xlsx", replacement: resolve(ooxml, "dist/xlsx.mjs") },
-      {
-        find: "/ooxml/xlsx-print-geometry.mjs",
-        replacement: resolve(ooxml, "dist/xlsx-print-geometry.mjs"),
-      },
-    ],
+  // 排除工作区录制模块和携带 WASM/Worker 资源 URL 的 OOXML 包，避免预打包破坏相对资源路径。
+  optimizeDeps: {
+    exclude: ["@pliflo/canvas-recorder", "@silurus/ooxml", "@silurus/ooxml-legacy-office"],
   },
   server: {
     port: 1420,
@@ -34,10 +14,10 @@ export default defineConfig({
     host: "127.0.0.1",
   },
   fmt: {
-    ignorePatterns: ["dist/**", "src-tauri/target/**", "src-tauri/gen/**", "compat/ooxml/*.js"],
+    ignorePatterns: ["dist/**", "src-tauri/target/**", "src-tauri/gen/**"],
   },
   lint: {
-    ignorePatterns: ["dist/**", "src-tauri/target/**", "src-tauri/gen/**", "compat/ooxml/*.js"],
+    ignorePatterns: ["dist/**", "src-tauri/target/**", "src-tauri/gen/**"],
     plugins: ["react", "typescript", "oxc"],
     rules: {
       "react/rules-of-hooks": "error",
@@ -60,5 +40,46 @@ export default defineConfig({
       },
     ],
   },
-  plugins: lazyPlugins(() => [UnoCSS(), react()]),
+  plugins: lazyPlugins(() => [
+    {
+      // 1) 主线程模式跳过未使用的 render-worker 宿主；
+      // 2) 为 macOS 打包版（tauri://localhost）补充放行 @silurus/ooxml* 模型源与 sidecar 的协议白名单。
+      name: "pliflo-ooxml-integration",
+      load(id: string) {
+        if (/@silurus\/ooxml\/dist\/render-worker-host-[^/]+\.js$/.test(id)) {
+          return 'export function createRenderWorker() { throw new Error("Pliflo uses main-thread OOXML rendering"); }';
+        }
+      },
+      generateBundle(_options, bundle) {
+        const patchProtocol = (source: string) => {
+          if (!source.includes("protocol is unsupported")) return source;
+          return source.replace(
+            /new Set\(\[([^\]]*?)([`"'])blob:\2([^\]]*)\]\)/g,
+            (match, before: string, quote: string, after: string) =>
+              match.includes("tauri:")
+                ? match
+                : `new Set([${before}${quote}blob:${quote},${quote}tauri:${quote}${after}])`,
+          );
+        };
+        for (const [fileName, entry] of Object.entries(bundle)) {
+          if (!/\.(?:m?js)$/.test(fileName)) continue;
+          if (entry.type === "chunk") {
+            entry.code = patchProtocol(entry.code);
+          } else if (entry.type === "asset") {
+            if (typeof entry.source === "string") {
+              entry.source = patchProtocol(entry.source);
+            } else {
+              const decoded = new TextDecoder().decode(entry.source);
+              const patched = patchProtocol(decoded);
+              if (patched !== decoded) {
+                entry.source = new TextEncoder().encode(patched);
+              }
+            }
+          }
+        }
+      },
+    },
+    UnoCSS(),
+    react(),
+  ]),
 });

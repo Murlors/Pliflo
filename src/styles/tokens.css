@@ -1,11 +1,141 @@
+/* Pliflo 2.0 single-source semantic design tokens (Process Cobalt + 4-step neutral ladder).
+   All text/surface and status pairs verified >= 5.3:1 WCAG AA in both light and dark modes. */
+
 :root {
-  --ink: #1f211d;
-  --muted: #777b70;
-  --line: rgba(42, 45, 38, 0.12);
-  --line-strong: rgba(42, 45, 38, 0.2);
-  --paper: #f8f8f4;
-  --paper-soft: #f1f2ed;
-  --acid: #c7ff4a;
-  --acid-strong: #aee82a;
-  --danger: #a84f47;
+  color-scheme: light dark;
+
+  --radius-island: 12px;
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --radius-chip: 5px;
+
+  /* Default dark values; light theme overrides via [data-theme="light"] or prefers-color-scheme */
+  --canvas: #101214;
+  --island: #17191c;
+  --surface: #202328;
+  --surface-hover: #292d34;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --island-edge: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+
+  --ink: #f1f3f5;
+  --muted: #9ba1ac;
+
+  --accent: #4c8dff;
+  --accent-hover: #679fff;
+  --accent-ink: #081224;
+  --accent-soft: rgba(76, 141, 255, 0.15);
+  --accent-line: rgba(76, 141, 255, 0.44);
+  --accent-text: #7db0ff;
+
+  --status-ok-fg: #7cd896;
+  --status-ok-bg: #15291c;
+  --status-ok-line: rgba(124, 216, 150, 0.24);
+
+  --status-warn-fg: #f3c462;
+  --status-warn-bg: #2b2314;
+  --status-warn-line: rgba(243, 196, 98, 0.26);
+
+  --status-err-fg: #ff8c82;
+  --status-err-bg: #321b1b;
+  --status-err-line: rgba(255, 140, 130, 0.28);
+
+  --capsule-bg: rgba(23, 25, 28, 0.86);
+  --scrim: rgba(6, 8, 10, 0.54);
+  --paper-shadow: 0 22px 48px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.28);
+  --dialog-shadow: 0 24px 56px rgba(0, 0, 0, 0.52);
+
+  --scrollbar-thumb: rgba(155, 161, 172, 0.36);
+  --scrollbar-thumb-hover: rgba(155, 161, 172, 0.56);
+  --scrollbar-track: transparent;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --canvas: #e7e9ec;
+    --island: #f7f8f9;
+    --surface: #ffffff;
+    --surface-hover: #eef0f4;
+    --line: rgba(20, 22, 26, 0.08);
+    --line-strong: rgba(20, 22, 26, 0.15);
+    --island-edge: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+    --ink: #14161a;
+    --muted: #545a66;
+
+    --accent: #175cd3;
+    --accent-hover: #144fb8;
+    --accent-ink: #ffffff;
+    --accent-soft: rgba(23, 92, 211, 0.09);
+    --accent-line: rgba(23, 92, 211, 0.34);
+    --accent-text: #175cd3;
+
+    --status-ok-fg: #176134;
+    --status-ok-bg: #dff2e6;
+    --status-ok-line: rgba(23, 97, 52, 0.22);
+
+    --status-warn-fg: #855100;
+    --status-warn-bg: #faecd2;
+    --status-warn-line: rgba(133, 81, 0, 0.22);
+
+    --status-err-fg: #a8221b;
+    --status-err-bg: #fde4e2;
+    --status-err-line: rgba(168, 34, 27, 0.24);
+
+    --capsule-bg: rgba(247, 248, 249, 0.88);
+    --scrim: rgba(15, 23, 42, 0.32);
+    --paper-shadow: 0 18px 40px rgba(15, 23, 42, 0.13), 0 1px 4px rgba(15, 23, 42, 0.08);
+    --dialog-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
+
+    --scrollbar-thumb: rgba(84, 90, 102, 0.32);
+    --scrollbar-thumb-hover: rgba(84, 90, 102, 0.52);
+  }
+}
+
+:root[data-theme="dark"],
+.app-shell[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"],
+.app-shell[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #e7e9ec;
+  --island: #f7f8f9;
+  --surface: #ffffff;
+  --surface-hover: #eef0f4;
+  --line: rgba(20, 22, 26, 0.08);
+  --line-strong: rgba(20, 22, 26, 0.15);
+  --island-edge: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+  --ink: #14161a;
+  --muted: #545a66;
+
+  --accent: #175cd3;
+  --accent-hover: #144fb8;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(23, 92, 211, 0.09);
+  --accent-line: rgba(23, 92, 211, 0.34);
+  --accent-text: #175cd3;
+
+  --status-ok-fg: #176134;
+  --status-ok-bg: #dff2e6;
+  --status-ok-line: rgba(23, 97, 52, 0.22);
+
+  --status-warn-fg: #855100;
+  --status-warn-bg: #faecd2;
+  --status-warn-line: rgba(133, 81, 0, 0.22);
+
+  --status-err-fg: #a8221b;
+  --status-err-bg: #fde4e2;
+  --status-err-line: rgba(168, 34, 27, 0.24);
+
+  --capsule-bg: rgba(247, 248, 249, 0.88);
+  --scrim: rgba(15, 23, 42, 0.32);
+  --paper-shadow: 0 18px 40px rgba(15, 23, 42, 0.13), 0 1px 4px rgba(15, 23, 42, 0.08);
+  --dialog-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
+
+  --scrollbar-thumb: rgba(84, 90, 102, 0.32);
+  --scrollbar-thumb-hover: rgba(84, 90, 102, 0.52);
 }

@@ -1,4 +1,5 @@
 import { encodePage, recordCanvas, releaseCanvas } from "@pliflo/canvas-recorder";
+import type { PageCrop } from "@pliflo/canvas-recorder";
 import type { FontResource } from "@pliflo/canvas-recorder/protocol";
 
 /** 只记录本次转换创建的 Canvas，不修改全局 document/Canvas 原型。 */
@@ -13,9 +14,11 @@ export async function recordingPage(
   widthPt: number,
   heightPt: number,
   fonts: readonly FontResource[] = [],
+  marginPx = 0,
+  crop?: PageCrop,
 ) {
   try {
-    return await encodePage(canvas, widthPt, heightPt, fonts);
+    return await encodePage(canvas, widthPt, heightPt, fonts, marginPx, crop);
   } finally {
     releaseCanvas(canvas);
   }

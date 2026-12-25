@@ -18,12 +18,14 @@ export function Select({
   value,
   children,
   disabled,
+  className,
   onValueChange,
   "aria-label": label,
 }: {
   value: string | number;
   children: ReactNode;
   disabled?: boolean;
+  className?: string;
   onValueChange: (value: string) => void;
   "aria-label": string;
 }) {
@@ -49,7 +51,10 @@ export function Select({
     if (trigger.current?.matches(":disabled") || !enabled.length) return;
     setActive(selected >= 0 && !options[selected]?.disabled ? selected : enabled[0]!);
     search.current = { text: "", time: 0 };
-    setPortal(trigger.current?.closest(".app-shell") ?? document.body);
+    // Top-layer <dialog> 内的菜单必须挂到当前 dialog 中，否则会被 top-layer 遮挡。
+    setPortal(
+      trigger.current?.closest("dialog") ?? trigger.current?.closest(".app-shell") ?? document.body,
+    );
     setOpen(true);
   };
   const choose = (index: number) => {
@@ -117,7 +122,7 @@ export function Select({
       <button
         ref={trigger}
         type="button"
-        className="select-trigger min-w-0 truncate text-left"
+        className={`select-trigger min-w-0 truncate text-left ${className ?? ""}`}
         role="combobox"
         aria-label={label}
         aria-haspopup="listbox"
@@ -131,6 +136,7 @@ export function Select({
         onClick={() => (open ? setOpen(false) : show())}
         onBlur={() => setOpen(false)}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === "Escape" && open) {
             event.preventDefault();
             event.stopPropagation();
@@ -143,6 +149,7 @@ export function Select({
           }
           if (["ArrowDown", "ArrowUp", "Home", "End", "Enter", " "].includes(event.key)) {
             event.preventDefault();
+            event.stopPropagation();
             if (!open) {
               show();
               return;
@@ -164,13 +171,7 @@ export function Select({
                       )
                     ]!,
             );
-          } else if (
-            event.key.length === 1 &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            !event.altKey &&
-            !event.nativeEvent.isComposing
-          ) {
+          } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
             const now = Date.now();
             search.current.text =
               (now - search.current.time > 700 ? "" : search.current.text) +

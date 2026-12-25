@@ -1,7 +1,8 @@
-import type { AppPreferences, DocumentRenderOptions, PrintSettings } from "./types";
+import type { AppPreferences, DocumentRenderOptions, PrintPreset, PrintSettings } from "./types";
 
 export const DEFAULT_SETTINGS: PrintSettings = {
   copies: 1,
+  collate: true,
   duplex: "long",
   color: "auto",
   orientation: "auto",
@@ -18,6 +19,9 @@ export const DEFAULT_SETTINGS: PrintSettings = {
 export const DEFAULT_RENDER_OPTIONS: DocumentRenderOptions = {
   xlsxSheet: "all",
   xlsxScale: "fit-width",
+  xlsxOrientation: "landscape",
+  xlsxHeaders: false,
+  markdownDensity: "normal",
   imageSizing: "fit",
 };
 
@@ -27,3 +31,45 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   restoreBatch: true,
   historyRetention: "30d",
 };
+
+export const BUILT_IN_PRESETS: readonly PrintPreset[] = [
+  {
+    id: "office",
+    name: "office",
+    builtIn: true,
+    settings: {
+      duplex: "long",
+      color: "grayscale",
+      scale: "fit",
+      pagesPerSheet: 1,
+      pageSet: "all",
+      reverse: false,
+    },
+  },
+  {
+    id: "color-deck",
+    name: "color-deck",
+    builtIn: true,
+    settings: {
+      duplex: "none",
+      color: "color",
+      scale: "fit",
+      pagesPerSheet: 1,
+      pageSet: "all",
+      reverse: false,
+    },
+  },
+  {
+    id: "draft-2up",
+    name: "draft-2up",
+    builtIn: true,
+    settings: {
+      duplex: "long",
+      color: "grayscale",
+      scale: "fit",
+      pagesPerSheet: 2,
+      pageSet: "all",
+      reverse: false,
+    },
+  },
+];

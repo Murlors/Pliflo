@@ -1,6 +1,23 @@
-import { FilePlus2, FileText, Plus, Search, RotateCcw, Trash2 } from "lucide-react";
-import type { JobState, QueueItem } from "../app/types";
-import { canRetryJob, formatBytes, isActiveJob } from "../lib/print";
+import {
+  ArrowDown,
+  ArrowDownAZ,
+  ArrowUp,
+  ArrowUpZA,
+  FileCode,
+  FileImage,
+  FilePlus2,
+  FileSpreadsheet,
+  FileText,
+  Plus,
+  Presentation,
+  RotateCcw,
+  Search,
+  Trash2,
+} from "lucide-react";
+import type { RefObject } from "react";
+import type { COPY } from "../app/i18n";
+import type { DocumentFormat, JobState, QueueFilter, QueueItem } from "../app/types";
+import { canRetryJob, formatBytes, isActiveJob, summarizeOverrides } from "../lib/print";
 import { StatusIcon } from "./StatusIcon";
 
 type QueuePanelProps = {
@@ -8,102 +25,289 @@ type QueuePanelProps = {
   visibleItems: QueueItem[];
   selectedId: string | null;
   search: string;
+  filter: QueueFilter;
   isDragging: boolean;
-  pendingCount: number;
-  activeCount: number;
-  completedCount: number;
-  stateLabel: Record<JobState, string>;
-  labels: {
-    printQueue: string;
-    documentsInBatch: (count: number) => string;
-    addPdf: string;
-    findBatch: string;
-    searchDocuments: string;
-    dropPdfs: string;
-    chooseMac: string;
-    pages: (count: number) => string;
-    pagesUnknown: string;
-    ready: string;
-    preparing: string;
-    inProgress: string;
-    done: string;
-    retry: string;
-    retryFailed: string;
-    remove: string;
-    removeHint: string;
-    clearFinished: string;
-    noSearchResults: string;
-    statusUnavailable: string;
+  counts: {
+    all: number;
+    ready: number;
+    active: number;
+    attention: number;
+    completed: number;
+    failed: number;
   };
+  stateLabel: Record<JobState, string>;
+  labels: (typeof COPY)[keyof typeof COPY];
   locked: boolean;
+  sortedByNameAsc: boolean;
+  sortStatus: string;
+  searchInputRef: RefObject<HTMLInputElement | null>;
   onRemove: (id: string) => void;
   onRetry: (item: QueueItem) => void;
   onRetryFailed: () => void;
   onClearFinished: () => void;
   onChooseFiles: () => void;
   onSearchChange: (value: string) => void;
+  onFilterChange: (filter: QueueFilter) => void;
   onSelect: (id: string) => void;
+  onMove: (id: string, delta: -1 | 1) => void;
+  onSortByName: () => void;
 };
+
+function FormatIcon({ format }: { format: DocumentFormat }) {
+  if (format === "xlsx") return <FileSpreadsheet size={14} />;
+  if (format === "pptx") return <Presentation size={14} />;
+  if (format === "image") return <FileImage size={14} />;
+  if (format === "markdown") return <FileCode size={14} />;
+  return <FileText size={14} />;
+}
 
 export function QueuePanel({
   items,
   visibleItems,
   selectedId,
   search,
+  filter,
   isDragging,
-  pendingCount,
-  activeCount,
-  completedCount,
+  counts,
   stateLabel,
   labels,
+  locked,
+  sortedByNameAsc,
+  sortStatus,
+  searchInputRef,
   onChooseFiles,
   onSearchChange,
+  onFilterChange,
   onSelect,
-  locked,
   onRemove,
   onRetry,
   onRetryFailed,
   onClearFinished,
+  onMove,
+  onSortByName,
 }: QueuePanelProps) {
+  const filters: ReadonlyArray<[QueueFilter, string, number]> = [
+    ["all", labels.filterAll, counts.all],
+    ["ready", labels.filterReady, counts.ready],
+    ["active", labels.filterActive, counts.active],
+    ["attention", labels.filterAttention, counts.attention],
+  ];
+
+  const canReorder = !locked && !search.trim() && filter === "all";
+
   return (
-    <aside className="queue-panel flex min-h-0 min-w-0 flex-col">
-      <div className="panel-heading flex min-h-19.5 shrink-0 items-center justify-between gap-3 px-4 pb-3.25 pt-3.75 max-[1240px]:px-3.25">
-        <div>
-          <h1 className="m-0 text-lg font-680 leading-none tracking-tight">{labels.printQueue}</h1>
-          <span className="panel-caption mt-1.25 block text-xs leading-snug">
-            {labels.documentsInBatch(items.length)}
-          </span>
-        </div>
+    <aside
+      className="workspace-island flex min-h-0 min-w-0 flex-col p-2.5"
+      aria-label={labels.printQueue}
+    >
+      <div className="flex shrink-0 items-center gap-1.5 pb-2">
+        <search className="search-field flex h-8 min-w-0 flex-1 items-center gap-1.5 px-2.5">
+          <Search size={13} className="shrink-0" aria-hidden="true" />
+          <input
+            ref={searchInputRef}
+            type="search"
+            className="min-w-0 w-full text-xs"
+            name="queue-search"
+            autoComplete="off"
+            value={search}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder={labels.findBatch}
+            aria-label={labels.searchDocuments}
+          />
+        </search>
         <button
-          className="add-button flex h-8.5 min-w-23 items-center justify-center gap-1.5 px-2.75 text-xs font-690"
+          className="icon-button !h-8 !w-8"
+          type="button"
+          aria-pressed={sortedByNameAsc}
+          disabled={locked || items.length < 2}
+          onClick={onSortByName}
+          title={sortedByNameAsc ? labels.sortByNameDesc : labels.sortByNameAsc}
+          aria-label={sortedByNameAsc ? labels.sortByNameDesc : labels.sortByNameAsc}
+        >
+          {sortedByNameAsc ? <ArrowUpZA size={14} /> : <ArrowDownAZ size={14} />}
+        </button>
+        <button
+          className="primary-button flex h-8 shrink-0 items-center gap-1 px-2.5 text-xs font-semibold"
           type="button"
           onClick={onChooseFiles}
+          aria-label={labels.addFilesLabel}
         >
-          <Plus size={17} /> {labels.addPdf}
+          <Plus size={14} />
+          <span>{labels.addPdf}</span>
         </button>
       </div>
 
-      <div className="search-row mx-3 mb-1.75 mt-3 grid h-9 grid-cols-[auto_1fr_auto] items-center gap-1.75 px-2.5">
-        <Search size={15} />
-        <input
-          className="min-w-0 w-full text-sm"
-          name="queue-search"
-          autoComplete="off"
-          value={search}
-          onChange={(event) => onSearchChange(event.target.value)}
-          placeholder={labels.findBatch}
-          aria-label={labels.searchDocuments}
-        />
-        <span className="min-w-5.75 px-1.25 py-0.75 text-center text-xs tabular-nums">
-          {items.length}
-        </span>
+      <p className="visually-hidden" role="status">
+        {sortStatus}
+      </p>
+
+      <div
+        className="segmented-track mb-2 grid shrink-0 grid-cols-4 gap-0.5 text-[11px]"
+        role="group"
+        aria-label={labels.queueStatus}
+      >
+        {filters.map(([key, label, count]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={filter === key}
+            className={`h-6.5 px-1 tabular-nums ${filter === key ? "active" : ""}`}
+            onClick={() => onFilterChange(key)}
+          >
+            {label} {count}
+          </button>
+        ))}
       </div>
 
-      {(items.some((item) => item.state === "failed") || completedCount > 0) && (
-        <div className="flex flex-wrap gap-2 px-3 py-1.5">
-          {items.some((item) => item.state === "failed") && (
+      <div
+        className={`file-list scroller min-h-0 flex-1 overflow-auto pr-0.5 ${
+          isDragging ? "drag-active" : ""
+        }`}
+      >
+        {!items.length ? (
+          <button
+            className="drop-zone flex min-h-56 w-full flex-col items-center justify-center gap-2 px-4 py-8 text-center"
+            type="button"
+            onClick={onChooseFiles}
+          >
+            <FilePlus2 size={22} className="text-accent-text" aria-hidden="true" />
+            <strong className="text-sm font-semibold text-ink">{labels.dropPdfs}</strong>
+            <span className="text-xs text-muted">{labels.chooseMac}</span>
+          </button>
+        ) : (
+          <ol role="list" className="m-0 list-none space-y-1 p-0">
+            {visibleItems.map((item, index) => {
+              const isSelected = selectedId === item.id;
+              const customSummary = summarizeOverrides(item, labels);
+              const stateKey = item.preparing ? "preparing" : item.state;
+
+              return (
+                <li
+                  className={`file-row group px-2 py-2 ${isSelected ? "selected" : ""}`}
+                  key={item.id}
+                >
+                  <div className="flex items-start gap-2">
+                    <button
+                      type="button"
+                      className="flex min-w-0 flex-1 items-start gap-2 text-left"
+                      aria-pressed={isSelected}
+                      onClick={() => onSelect(item.id)}
+                    >
+                      <div
+                        className="format-chip mt-0.5 grid size-7 shrink-0 place-items-center"
+                        aria-hidden="true"
+                      >
+                        <FormatIcon format={item.format} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <strong className="block truncate text-[13px] font-medium text-ink">
+                          {item.name}
+                        </strong>
+                        <span
+                          className={`mt-0.5 block truncate text-xs tabular-nums ${
+                            item.state === "failed" && item.error ? "text-status-err" : "text-muted"
+                          }`}
+                          title={item.state === "failed" && item.error ? item.error : undefined}
+                        >
+                          {item.state === "failed" && item.error
+                            ? item.error
+                            : `${item.pages ? labels.pages(item.pages) : labels.pagesUnknown} · ${formatBytes(item.sizeBytes)}`}
+                        </span>
+                        {item.statusUnavailable && (
+                          <span className="mt-1 block text-[11px] text-status-err">
+                            {labels.statusUnavailable}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  </div>
+
+                  <div className="mt-1.5 flex h-6 items-center justify-between gap-1.5 pl-9">
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+                      <span
+                        className={`job-state inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-1.5 py-0.5 text-[11px] font-medium leading-none state-${stateKey}`}
+                      >
+                        <StatusIcon state={item.state} preparing={item.preparing} />
+                        <span>{item.preparing ? labels.preparing : stateLabel[item.state]}</span>
+                      </span>
+                      {customSummary && (
+                        <span
+                          className="min-w-0 truncate text-[11px] font-medium text-accent-text"
+                          title={customSummary}
+                        >
+                          {customSummary}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      {canReorder && items.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            className="row-action-button hidden group-hover:inline-grid group-focus-within:inline-grid"
+                            disabled={index === 0}
+                            aria-label={`${labels.moveUp}: ${item.name}`}
+                            title={labels.moveUp}
+                            onClick={() => onMove(item.id, -1)}
+                          >
+                            <ArrowUp size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="row-action-button hidden group-hover:inline-grid group-focus-within:inline-grid"
+                            disabled={index === visibleItems.length - 1}
+                            aria-label={`${labels.moveDown}: ${item.name}`}
+                            title={labels.moveDown}
+                            onClick={() => onMove(item.id, 1)}
+                          >
+                            <ArrowDown size={12} />
+                          </button>
+                        </>
+                      )}
+                      {canRetryJob(item) && (
+                        <button
+                          type="button"
+                          className="row-action-button inline-grid"
+                          disabled={locked}
+                          aria-label={`${labels.retry}: ${item.name}`}
+                          title={labels.retry}
+                          onClick={() => onRetry(item)}
+                        >
+                          <RotateCcw size={12} />
+                        </button>
+                      )}
+                      {!isActiveJob(item) && (
+                        <button
+                          type="button"
+                          className="row-action-button danger-hover hidden group-hover:inline-grid group-focus-within:inline-grid"
+                          disabled={locked}
+                          aria-label={`${labels.remove}: ${item.name}`}
+                          title={labels.removeHint}
+                          onClick={() => onRemove(item.id)}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+
+        {!!items.length && !visibleItems.length && (
+          <p className="px-3 py-8 text-center text-xs text-muted">{labels.noSearchResults}</p>
+        )}
+      </div>
+
+      {/* 批量清理/失败重试置于底部，避免数量在 0↔1 切换时顶推上方队列造成整列跳动。 */}
+      {(counts.failed > 0 || counts.completed > 0) && (
+        <div className="mt-2 flex shrink-0 flex-wrap gap-1.5 border-t border-line pt-2">
+          {counts.failed > 0 && (
             <button
-              className="secondary-action px-2 py-1.5 text-xs"
+              className="surface-button h-7 px-2 text-xs font-medium"
               type="button"
               disabled={locked}
               onClick={onRetryFailed}
@@ -111,9 +315,9 @@ export function QueuePanel({
               {labels.retryFailed}
             </button>
           )}
-          {completedCount > 0 && (
+          {counts.completed > 0 && (
             <button
-              className="secondary-action px-2 py-1.5 text-xs"
+              className="surface-button h-7 px-2 text-xs font-medium"
               type="button"
               disabled={locked}
               onClick={onClearFinished}
@@ -124,105 +328,6 @@ export function QueuePanel({
           )}
         </div>
       )}
-
-      <div
-        className={`file-list min-h-0 flex-1 overflow-auto px-2 pb-3.5 pt-1.25 ${isDragging ? "drag-active" : ""}`}
-      >
-        {!items.length ? (
-          <button
-            className="drop-zone mx-1 my-2 flex min-h-52.5 w-[calc(100%-0.5rem)] flex-col items-center justify-center gap-1.75 px-4.5 py-7"
-            type="button"
-            onClick={onChooseFiles}
-          >
-            <div className="drop-icon grid h-14.5 w-12 place-items-center">
-              <FilePlus2 size={24} />
-            </div>
-            <strong className="mt-1.75 text-sm">{labels.dropPdfs}</strong>
-            <span className="text-xs">{labels.chooseMac}</span>
-          </button>
-        ) : (
-          visibleItems.map((item) => (
-            <div
-              className={`file-row my-0.5 flex min-h-16 w-full items-center gap-1 py-1.75 px-2 text-left ${selectedId === item.id ? "selected" : ""}`}
-              key={item.id}
-            >
-              <button
-                type="button"
-                className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                aria-pressed={selectedId === item.id}
-                onClick={() => onSelect(item.id)}
-              >
-                <div className="pdf-icon grid h-8.5 w-6.75 place-items-center">
-                  <FileText size={17} />
-                </div>
-                <div className="file-copy flex min-w-0 flex-1 flex-col gap-1">
-                  <strong className="truncate text-sm font-620">{item.name}</strong>
-                  <span
-                    className={`text-xs ${item.state === "failed" && item.error ? "file-error" : ""}`}
-                  >
-                    {item.state === "failed" && item.error
-                      ? item.error
-                      : `${item.pages ? labels.pages(item.pages) : labels.pagesUnknown} · ${formatBytes(item.sizeBytes)}`}
-                  </span>
-                  <div
-                    className={`job-state inline-flex min-h-5 self-start items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] leading-none state-${item.state}`}
-                  >
-                    <StatusIcon state={item.state} />
-                    <span>{item.preparing ? labels.preparing : stateLabel[item.state]}</span>
-                  </div>
-                  {item.statusUnavailable && (
-                    <span className="file-error text-xs">{labels.statusUnavailable}</span>
-                  )}
-                </div>
-              </button>
-              <div className="flex shrink-0 flex-col gap-1">
-                {canRetryJob(item) && (
-                  <button
-                    type="button"
-                    className="icon-button"
-                    disabled={locked}
-                    aria-label={`${labels.retry}: ${item.name}`}
-                    title={labels.retry}
-                    onClick={() => onRetry(item)}
-                  >
-                    <RotateCcw size={14} />
-                  </button>
-                )}
-                {!isActiveJob(item) && (
-                  <button
-                    type="button"
-                    className="icon-button danger-hover"
-                    disabled={locked}
-                    aria-label={`${labels.remove}: ${item.name}`}
-                    title={labels.removeHint}
-                    onClick={() => onRemove(item.id)}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                )}
-              </div>
-            </div>
-          ))
-        )}
-        {!!items.length && !visibleItems.length && (
-          <p className="px-3 py-6 text-sm">{labels.noSearchResults}</p>
-        )}
-      </div>
-
-      <div className="queue-summary grid min-h-14.5 shrink-0 grid-cols-3 px-3 py-2.25">
-        <div className="flex flex-col justify-center gap-0.75 pl-0.25">
-          <span className="text-xs">{labels.ready}</span>
-          <strong className="text-sm tabular-nums">{pendingCount}</strong>
-        </div>
-        <div className="flex flex-col justify-center gap-0.75 pl-2.5">
-          <span className="text-xs">{labels.inProgress}</span>
-          <strong className="text-sm tabular-nums">{activeCount}</strong>
-        </div>
-        <div className="flex flex-col justify-center gap-0.75 pl-2.5">
-          <span className="text-xs">{labels.done}</span>
-          <strong className="text-sm tabular-nums">{completedCount}</strong>
-        </div>
-      </div>
     </aside>
   );
 }

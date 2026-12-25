@@ -17,9 +17,11 @@ export function PrintSummary({
   const tray =
     capabilities?.trays.find((option) => option.value === settings.tray)?.label ??
     (settings.tray || labels.printerDefault);
+
   return (
-    <span className="block text-xs leading-relaxed break-words">
+    <span className="block text-xs leading-relaxed text-muted break-words">
       {duplex} · {labels.paperSource}: {tray} · {labels.copiesSummary(settings.copies)}
+      {settings.copies > 1 && ` (${settings.collate ? labels.collated : labels.uncollated})`}
       <br />
       {settings.media} · {labels.pageRange}: {settings.pageRange || labels.allPages}
       {` · ${labels.pagesPerSheet}: ${settings.pagesPerSheet}`}

@@ -1,95 +1,40 @@
 import { Select } from "./Select";
+import { InfoTip } from "./InfoTip";
 import {
+  BookmarkPlus,
+  Check,
   ChevronDown,
-  FileText,
-  Layers3,
+  CircleAlert,
+  File,
+  FlipHorizontal2,
+  FlipVertical2,
   Pause,
   Play,
   Printer,
-  RefreshCw,
   RotateCcw,
   SlidersHorizontal,
-  CircleAlert,
-  Info,
+  Trash2,
+  X,
 } from "lucide-react";
+import { useId, useMemo, useState } from "react";
 import type { COPY } from "../app/i18n";
 import type {
   DocumentRenderOptions,
   PrinterCapabilities,
-  PrinterInfo,
+  PrintPreset,
   PrintSettings,
-  QueueItem,
   PrinterStatus,
+  QueueItem,
 } from "../app/types";
-import { supportsPrinterChoice } from "../lib/print";
+import {
+  isPresetCompatible,
+  isValidPageRange,
+  matchPresetId,
+  overrideCount,
+  supportsPrinterChoice,
+} from "../lib/print";
 import { describeReasons } from "../lib/printer-status";
 import { StatusIcon } from "./StatusIcon";
-
-type Labels = {
-  printSetup: string;
-  setupCaption: string;
-  reset: string;
-  resetSettings: string;
-  printer: string;
-  noPrinters: string;
-  defaultPrinter: string;
-  printerDetected: string;
-  notConnected: string;
-  refresh: string;
-  batch: string;
-  file: string;
-  copies: string;
-  decreaseCopies: string;
-  increaseCopies: string;
-  paper: string;
-  paperSize: string;
-  outputPageRange: string;
-  pageRange: string;
-  pageRangePlaceholder: string;
-  orientation: string;
-  auto: string;
-  portrait: string;
-  landscape: string;
-  twoSided: string;
-  twoSidedPrinting: string;
-  off: string;
-  longEdge: string;
-  shortEdge: string;
-  color: string;
-  printerDefault: string;
-  gray: string;
-  scale: string;
-  fit: string;
-  advanced: string;
-  documentOptions: string;
-  sheets: string;
-  allSheets: string;
-  spreadsheetScale: string;
-  fitWidth: string;
-  imageSizing: string;
-  actualSize: string;
-  pagesPerSheet: string;
-  outputPageSet: string;
-  pageSet: string;
-  allPages: string;
-  oddPages: string;
-  evenPages: string;
-  reverseOrder: string;
-  paperSource: string;
-  printQuality: string;
-  qualityDraft: string;
-  qualityNormal: string;
-  qualityHigh: string;
-  estimatedSheets: string;
-  printedPages: string;
-  estimatePartial: string;
-  submissionTitle: string;
-  submissionBody: string;
-  resumeQueue: string;
-  pauseQueue: string;
-  printFiles: (count: number) => string;
-  cancel: string;
-};
 
 type PrintEstimate = {
   sheets: number;
@@ -98,8 +43,7 @@ type PrintEstimate = {
 };
 
 type PrintSettingsPanelProps = {
-  labels: Labels & (typeof COPY)[keyof typeof COPY];
-  printers: PrinterInfo[];
+  labels: (typeof COPY)[keyof typeof COPY];
   selectedPrinter: string;
   printerCapabilities: PrinterCapabilities | null;
   printerStatus: PrinterStatus | null;
@@ -107,18 +51,21 @@ type PrintSettingsPanelProps = {
   selected: QueueItem | null;
   itemsLength: number;
   settings: PrintSettings;
+  presets: readonly PrintPreset[];
   pendingCount: number;
   activeItems: QueueItem[];
   printEstimate: PrintEstimate;
   queueRunning: boolean;
   queuePaused: boolean;
   onReset: () => void;
-  onPrinterChange: (printer: string) => void;
-  onRefreshPrinters: () => void;
+  onResetFileOverrides: () => void;
   onSelectBatch: () => void;
   onSelectFile: () => void;
   onChangeSetting: (patch: Partial<PrintSettings>) => void;
   onChangeRenderOptions: (patch: Partial<DocumentRenderOptions>) => void;
+  onApplyPreset: (preset: PrintPreset) => void;
+  onSavePreset: (name: string) => void;
+  onDeletePreset: (id: string) => void;
   onStartQueue: () => void;
   onToggleQueuePause: () => void;
   onCancelJob: (item: QueueItem) => void;
@@ -126,7 +73,6 @@ type PrintSettingsPanelProps = {
 
 export function PrintSettingsPanel({
   labels,
-  printers,
   selectedPrinter,
   printerCapabilities,
   printerStatus,
@@ -134,25 +80,44 @@ export function PrintSettingsPanel({
   selected,
   itemsLength,
   settings,
+  presets,
   pendingCount,
   activeItems,
   printEstimate,
   queueRunning,
   queuePaused,
   onReset,
-  onPrinterChange,
-  onRefreshPrinters,
+  onResetFileOverrides,
   onSelectBatch,
   onSelectFile,
   onChangeSetting,
   onChangeRenderOptions,
+  onApplyPreset,
+  onSavePreset,
+  onDeletePreset,
   onStartQueue,
   onToggleQueuePause,
   onCancelJob,
 }: PrintSettingsPanelProps) {
+  const idPrefix = useId();
   const locked = queueRunning;
   const settingsLocked =
     locked || (!!selected && !["queued", "failed", "cancelled"].includes(selected.state));
+
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [presetNameDraft, setPresetNameDraft] = useState("");
+  const [copiesDraft, setCopiesDraft] = useState<string | null>(null);
+
+  const commitCopiesDraft = () => {
+    if (copiesDraft === null) return;
+    const parsed = Number.parseInt(copiesDraft.trim(), 10);
+    setCopiesDraft(null);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      const clamped = Math.min(99, Math.max(1, parsed));
+      if (clamped !== settings.copies) onChangeSetting({ copies: clamped });
+    }
+  };
+
   const printerOffline = printerStatus?.reasons.some(
     (reason) => reason.replace(/-(report|warning|error)$/, "") === "offline",
   );
@@ -164,157 +129,525 @@ export function PrintSettingsPanel({
     !printerOffline &&
     printerStatus?.state === "stopped" &&
     !alerts.includes(labels.printerStopped)
-  )
+  ) {
     alerts.push(labels.printerStopped);
-  const detected =
-    printers.find((printer) => printer.name === selectedPrinter)?.state === "detected";
+  }
+
+  const pageRangeValid = isValidPageRange(settings.pageRange);
+  const customCount = selected ? overrideCount(selected) : 0;
+  const duplexSupported = !!printerCapabilities?.supportsDuplex;
+  const colorSupported = !!printerCapabilities?.supportsColor;
+  const effectiveDuplex = duplexSupported ? settings.duplex : "none";
+  const effectiveColor = colorSupported ? settings.color : "auto";
+
+  const matchedPresetId = useMemo(
+    () => matchPresetId(presets, settings, printerCapabilities),
+    [presets, settings, printerCapabilities],
+  );
+  const matchedPreset = useMemo(
+    () => presets.find((preset) => preset.id === matchedPresetId) ?? null,
+    [presets, matchedPresetId],
+  );
+
+  const presetLabel = (preset: PrintPreset) => {
+    if (preset.id === "office") return labels.presetOffice;
+    if (preset.id === "color-deck") return labels.presetColor;
+    if (preset.id === "draft-2up") return labels.presetDraft;
+    return preset.name;
+  };
+
+  const advancedSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (settings.pagesPerSheet > 1) parts.push(`${settings.pagesPerSheet}-up`);
+    if (settings.pageSet === "odd") parts.push(labels.oddPages);
+    if (settings.pageSet === "even") parts.push(labels.evenPages);
+    if (settings.reverse) parts.push(labels.reverseOrder);
+    if (settings.tray) {
+      const trayLabel =
+        printerCapabilities?.trays.find((t) => t.value === settings.tray)?.label ?? settings.tray;
+      parts.push(trayLabel);
+    }
+    if (settings.quality !== "printer") {
+      parts.push(
+        settings.quality === "draft"
+          ? labels.qualityDraft
+          : settings.quality === "high"
+            ? labels.qualityHigh
+            : labels.qualityNormal,
+      );
+    }
+    return parts.join(" · ");
+  }, [labels, printerCapabilities?.trays, settings]);
+
+  const submitPresetSave = () => {
+    onSavePreset(presetNameDraft.trim());
+    setPresetNameDraft("");
+    setSavingPreset(false);
+  };
 
   return (
-    <aside className="settings-panel flex min-h-0 min-w-0 flex-col">
-      <div className="panel-heading flex min-h-19.5 shrink-0 items-center justify-between gap-3 px-4 pb-3.25 pt-3.75 max-[1240px]:px-3.25">
-        <div>
-          <h2 className="m-0 text-base font-680 leading-none tracking-tight">
-            {labels.printSetup}
-          </h2>
-          <span className="panel-caption mt-1.25 block text-xs leading-snug">
-            {labels.setupCaption}
-          </span>
-        </div>
-        <button
-          className="icon-button"
-          type="button"
-          disabled={settingsLocked}
-          onClick={onReset}
-          title={labels.reset}
-          aria-label={labels.resetSettings}
-        >
-          <RotateCcw size={15} />
-        </button>
-      </div>
-
-      <div className="setting-section printer-section px-3.75 pb-3.25 pt-3.5 max-[1240px]:px-3">
-        <label className="text-xs font-620">{labels.printer}</label>
-        <div className="select-shell prominent mt-2 flex h-10.5 items-center gap-2 px-2.5">
-          <Printer size={17} />
-          <Select
-            aria-label={labels.printer}
-            value={selectedPrinter}
-            disabled={queueRunning}
-            onValueChange={(value) => onPrinterChange(value)}
-          >
-            {!printers.length && <option value="">{labels.noPrinters}</option>}
-            {printers.map((printer) => (
-              <option key={printer.name} value={printer.name}>
-                {printer.name}
-                {printer.isDefault ? ` — ${labels.defaultPrinter}` : ""}
-              </option>
-            ))}
-          </Select>
-          <ChevronDown size={15} />
-        </div>
-        <div className="printer-meta mt-2 flex items-center gap-1.5 text-xs">
-          <span className="printer-state-dot" />
-          <span>{detected ? labels.printerDetected : labels.notConnected}</span>
-          <button
-            className="ml-auto flex items-center gap-1 text-xs"
-            type="button"
-            disabled={queueRunning}
-            onClick={onRefreshPrinters}
-          >
-            <RefreshCw size={13} /> {labels.refresh}
-          </button>
-        </div>
-      </div>
-
+    <aside
+      className="workspace-island flex min-h-0 min-w-0 flex-col p-3"
+      aria-label={labels.printSetup}
+    >
       {(alerts.length > 0 || printerStatusUnavailable || printerStatus?.message) && (
         <div
-          className="printer-alert mx-3.75 mt-2 flex max-h-18 shrink-0 items-start gap-1.5 overflow-auto text-xs leading-relaxed"
+          className="mb-2.5 flex max-h-18 shrink-0 items-start gap-2 overflow-auto rounded-[8px] border border-[var(--status-warn-line)] bg-[var(--status-warn-bg)] px-2.5 py-2 text-xs leading-snug text-status-warn"
           role="status"
           aria-label={labels.printerAlerts}
         >
           <CircleAlert size={14} className="mt-0.5 shrink-0" />
           <div className="min-w-0 break-words">
-            {alerts.length > 0 && <p className="m-0">{alerts.join(" · ")}</p>}
+            {alerts.length > 0 && <p className="m-0 font-medium">{alerts.join(" · ")}</p>}
             {!printerOffline && printerStatus?.message && (
-              <p className="m-0 mt-1">{printerStatus.message}</p>
+              <p className="m-0 mt-0.5">{printerStatus.message}</p>
             )}
-            {printerStatusUnavailable && <p className="m-0 mt-1">{labels.statusUnavailable}</p>}
+            {printerStatusUnavailable && <p className="m-0 mt-0.5">{labels.statusUnavailable}</p>}
           </div>
         </div>
       )}
 
-      <div className="scope-switch mx-3.25 mt-2.5 flex p-0.75">
-        <button
-          className={`flex h-7.25 flex-1 items-center justify-center gap-1.25 text-xs font-620 ${!selected ? "active" : ""}`}
-          type="button"
-          disabled={locked}
-          onClick={onSelectBatch}
+      {/* Scope Switch + Explicit Override State (Top hierarchy: target first, then parameters) */}
+      <div className="mb-2 shrink-0">
+        <div
+          className="segmented-track grid grid-cols-2 gap-0.5 text-xs"
+          role="group"
+          aria-label={labels.scopeDetails}
         >
-          <Layers3 size={14} /> {labels.batch}
-        </button>
-        <button
-          className={`flex h-7.25 flex-1 items-center justify-center gap-1.25 text-xs font-620 ${selected ? "active" : ""}`}
-          type="button"
-          disabled={!itemsLength || locked}
-          onClick={onSelectFile}
-        >
-          <FileText size={14} /> {labels.file}
-        </button>
-      </div>
-      <div className="scope-hint mx-3.75 my-2 flex min-w-0 items-start gap-1.5 text-xs leading-relaxed">
-        <span className="min-w-0 flex-1 truncate" title={selected?.name}>
-          {settingsLocked && !locked
-            ? labels.settingsLocked
-            : selected
-              ? selected.name
-              : labels.batchScopeCompact}
-        </span>
-        <details className="scope-help relative shrink-0">
-          <summary
-            className="grid h-5 w-5 cursor-pointer place-items-center"
-            aria-label={labels.scopeDetails}
+          <button
+            className={`h-7 font-medium ${!selected ? "active" : ""}`}
+            type="button"
+            aria-pressed={!selected}
+            disabled={locked}
+            onClick={onSelectBatch}
           >
-            <Info size={13} />
-          </summary>
-          <div className="scope-help-content absolute right-0 top-6 z-10 w-60 p-3 text-xs leading-relaxed">
-            <p className="m-0">{selected ? labels.fileScope : labels.batchScope}</p>
-            {!selected && <p className="m-0 mt-1">{labels.batchDefaultsHint}</p>}
-          </div>
-        </details>
+            {labels.batch}
+          </button>
+          <button
+            className={`h-7 font-medium ${selected ? "active" : ""}`}
+            type="button"
+            aria-pressed={!!selected}
+            disabled={!itemsLength || locked}
+            onClick={onSelectFile}
+          >
+            {labels.file}
+          </button>
+        </div>
+
+        <div className="mt-1.5 flex items-center justify-between gap-2 px-0.5 text-xs">
+          <span className="min-w-0 truncate text-muted" title={selected?.name}>
+            {settingsLocked && !locked
+              ? labels.settingsLocked
+              : !selected
+                ? labels.batchScopeCompact
+                : customCount > 0
+                  ? labels.fileCustomized(customCount)
+                  : labels.fileInheritsBatch}
+          </span>
+          {selected && customCount > 0 && !settingsLocked && (
+            <button
+              type="button"
+              onClick={onResetFileOverrides}
+              className="shrink-0 text-xs font-medium text-accent-text hover:underline"
+            >
+              {labels.resetToBatch}
+            </button>
+          )}
+        </div>
       </div>
 
+      {/* Compact Presets Dropdown Row (macOS-style, real-time match, capability-aware) */}
+      <div className="mb-2.5 shrink-0">
+        {savingPreset ? (
+          <form
+            className="flex items-center gap-1.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitPresetSave();
+            }}
+          >
+            <input
+              autoFocus
+              type="text"
+              maxLength={32}
+              value={presetNameDraft}
+              onChange={(event) => setPresetNameDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                if (event.key === "Escape") {
+                  setSavingPreset(false);
+                  setPresetNameDraft("");
+                }
+              }}
+              placeholder={labels.savePresetPlaceholder}
+              aria-label={labels.savePresetPlaceholder}
+              className="surface-button h-7.5 min-w-0 flex-1 px-2 text-xs text-ink outline-none"
+            />
+            <button
+              type="submit"
+              className="icon-button"
+              title={labels.confirmSave}
+              aria-label={labels.confirmSave}
+            >
+              <Check size={13} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              title={labels.cancel}
+              aria-label={labels.cancel}
+              onClick={() => {
+                setSavingPreset(false);
+                setPresetNameDraft("");
+              }}
+            >
+              <X size={13} />
+            </button>
+          </form>
+        ) : (
+          <div className="flex items-center gap-1.5">
+            <div className="relative min-w-0 flex-1">
+              <Select
+                aria-label={labels.presets}
+                disabled={settingsLocked}
+                className="surface-button h-7.5 w-full pl-2.5 pr-7 text-xs"
+                value={matchedPresetId ?? "__custom__"}
+                onValueChange={(value) => {
+                  const found = presets.find((preset) => preset.id === value);
+                  if (found) onApplyPreset(found);
+                }}
+              >
+                <option value="__custom__" disabled>
+                  {labels.presets}: {labels.presetCustom}
+                </option>
+                {presets.map((preset) => (
+                  <option
+                    key={preset.id}
+                    value={preset.id}
+                    disabled={!isPresetCompatible(preset, printerCapabilities)}
+                  >
+                    {labels.presets}: {presetLabel(preset)}
+                  </option>
+                ))}
+              </Select>
+              <ChevronDown
+                size={12}
+                className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted"
+                aria-hidden="true"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={settingsLocked}
+              onClick={() => {
+                setPresetNameDraft("");
+                setSavingPreset(true);
+              }}
+              className="icon-button"
+              title={labels.savePreset}
+              aria-label={labels.savePreset}
+            >
+              <BookmarkPlus size={13} />
+            </button>
+            {matchedPreset && !matchedPreset.builtIn && (
+              <button
+                type="button"
+                disabled={settingsLocked}
+                onClick={() => onDeletePreset(matchedPreset.id)}
+                className="icon-button hover:text-status-err"
+                title={`${labels.deletePreset}: ${matchedPreset.name}`}
+                aria-label={`${labels.deletePreset}: ${matchedPreset.name}`}
+              >
+                <Trash2 size={13} />
+              </button>
+            )}
+            <button
+              className="icon-button"
+              type="button"
+              disabled={settingsLocked}
+              onClick={onReset}
+              title={labels.reset}
+              aria-label={labels.resetSettings}
+            >
+              <RotateCcw size={13} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Main Scrollable Inspector Body */}
       <fieldset
-        className="settings-scroll settings-fieldset m-0 min-h-0 flex-1 overflow-auto border-0 p-0"
+        className="settings-fieldset scroller m-0 min-h-0 flex-1 space-y-2.5 overflow-auto border-0 p-0 pr-0.5"
         disabled={settingsLocked}
       >
-        <div className="setting-section px-3.75 py-2.75 max-[1240px]:px-3">
-          <div className="setting-row grid min-h-9.5 grid-cols-[78px_minmax(0,1fr)] items-center gap-2 max-[1240px]:grid-cols-[68px_minmax(0,1fr)]">
-            <label className="text-xs font-620">{labels.copies}</label>
-            <div className="stepper grid h-7 grid-cols-[27px_31px_27px] justify-self-end overflow-hidden">
+        {/* Contextual Format Options: XLSX / Markdown / Image */}
+        {selected?.format === "xlsx" && (
+          <div className="context-card space-y-2 p-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <strong className="flex items-center gap-1 font-semibold text-ink">
+                <span>
+                  {labels.documentOptions} ·{" "}
+                  {(selected.name.split(".").pop() || "XLSX").toUpperCase()}
+                </span>
+                <InfoTip
+                  text={labels.tipXlsxScale}
+                  label={labels.moreInfoAbout(labels.spreadsheetScale)}
+                />
+              </strong>
+              <span className="text-[11px] text-muted">{labels.fileOnlyHint}</span>
+            </div>
+            <div className="relative">
+              <Select
+                aria-label={labels.sheets}
+                className="surface-button h-7.5 w-full pl-2 pr-6 text-xs"
+                value={selected.renderOptions.xlsxSheet}
+                onValueChange={(value) =>
+                  onChangeRenderOptions({
+                    xlsxSheet: value === "all" ? "all" : Number(value),
+                  })
+                }
+              >
+                <option value="all">{labels.allSheets}</option>
+                {selected.sheetNames?.map((name, index) => (
+                  <option key={`${index}-${name}`} value={index}>
+                    {name}
+                  </option>
+                ))}
+              </Select>
+              <ChevronDown
+                size={12}
+                className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted"
+                aria-hidden="true"
+              />
+            </div>
+            <div
+              className="segmented-track grid grid-cols-3 text-[11px]"
+              role="group"
+              aria-label={labels.spreadsheetScale}
+            >
               <button
-                aria-label={labels.decreaseCopies}
                 type="button"
+                aria-pressed={selected.renderOptions.xlsxScale === "fit-width"}
+                className={`h-6.5 ${selected.renderOptions.xlsxScale === "fit-width" ? "active" : ""}`}
+                onClick={() => onChangeRenderOptions({ xlsxScale: "fit-width" })}
+              >
+                {labels.fitWidth}
+              </button>
+              <button
+                type="button"
+                aria-pressed={selected.renderOptions.xlsxScale === "fit-page"}
+                className={`h-6.5 ${selected.renderOptions.xlsxScale === "fit-page" ? "active" : ""}`}
+                onClick={() => onChangeRenderOptions({ xlsxScale: "fit-page" })}
+              >
+                {labels.fitPage}
+              </button>
+              <button
+                type="button"
+                aria-pressed={selected.renderOptions.xlsxScale === "actual"}
+                className={`h-6.5 ${selected.renderOptions.xlsxScale === "actual" ? "active" : ""}`}
+                onClick={() => onChangeRenderOptions({ xlsxScale: "actual" })}
+              >
+                100%
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <div
+                className="segmented-track grid w-28 shrink-0 grid-cols-2 text-[11px]"
+                role="group"
+                aria-label={labels.sheetOrientation}
+              >
+                <button
+                  type="button"
+                  aria-pressed={selected.renderOptions.xlsxOrientation !== "portrait"}
+                  className={`h-6.5 ${selected.renderOptions.xlsxOrientation !== "portrait" ? "active" : ""}`}
+                  onClick={() => onChangeRenderOptions({ xlsxOrientation: "landscape" })}
+                >
+                  {labels.landscape}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={selected.renderOptions.xlsxOrientation === "portrait"}
+                  className={`h-6.5 ${selected.renderOptions.xlsxOrientation === "portrait" ? "active" : ""}`}
+                  onClick={() => onChangeRenderOptions({ xlsxOrientation: "portrait" })}
+                >
+                  {labels.portrait}
+                </button>
+              </div>
+              <label className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
+                <span className="truncate">{labels.showSheetHeaders}</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  {...({ switch: "" } as Record<string, string>)}
+                  className="switch-input"
+                  checked={!!selected.renderOptions.xlsxHeaders}
+                  onChange={(event) => onChangeRenderOptions({ xlsxHeaders: event.target.checked })}
+                />
+              </label>
+            </div>
+          </div>
+        )}
+
+        {selected?.format === "markdown" && (
+          <div className="context-card space-y-2 p-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <strong className="flex items-center gap-1 font-semibold text-ink">
+                <span>
+                  {labels.documentOptions} · {labels.markdownDensity}
+                </span>
+                <InfoTip
+                  text={labels.tipMarkdownDensity}
+                  label={labels.moreInfoAbout(labels.markdownDensity)}
+                />
+              </strong>
+              <span className="text-[11px] text-muted">{labels.fileOnlyHint}</span>
+            </div>
+            <div className="segmented-track grid grid-cols-2 text-xs">
+              <button
+                type="button"
+                aria-pressed={selected.renderOptions.markdownDensity !== "compact"}
+                className={`h-7 ${selected.renderOptions.markdownDensity !== "compact" ? "active" : ""}`}
+                onClick={() => onChangeRenderOptions({ markdownDensity: "normal" })}
+              >
+                {labels.densityNormal}
+              </button>
+              <button
+                type="button"
+                aria-pressed={selected.renderOptions.markdownDensity === "compact"}
+                className={`h-7 ${selected.renderOptions.markdownDensity === "compact" ? "active" : ""}`}
+                onClick={() => onChangeRenderOptions({ markdownDensity: "compact" })}
+              >
+                {labels.densityCompact}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {selected?.format === "image" && (
+          <div className="context-card space-y-2 p-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <strong className="font-semibold text-ink">{labels.documentOptions}</strong>
+              <span className="text-[11px] text-muted">{labels.fileOnlyHint}</span>
+            </div>
+            <div className="segmented-track grid grid-cols-2 text-xs">
+              <button
+                type="button"
+                aria-pressed={selected.renderOptions.imageSizing === "fit"}
+                className={`h-7 ${selected.renderOptions.imageSizing === "fit" ? "active" : ""}`}
+                onClick={() => onChangeRenderOptions({ imageSizing: "fit" })}
+              >
+                {labels.fit}
+              </button>
+              <button
+                type="button"
+                aria-pressed={selected.renderOptions.imageSizing === "actual"}
+                className={`h-7 ${selected.renderOptions.imageSizing === "actual" ? "active" : ""}`}
+                onClick={() => onChangeRenderOptions({ imageSizing: "actual" })}
+              >
+                {labels.actualSize}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Graphic Paper-Flip Duplex Selector */}
+        <div>
+          <span className="mb-1.5 flex items-center gap-1 text-xs text-muted">
+            <span>{labels.twoSidedPrinting}</span>
+            <InfoTip
+              text={labels.tipTwoSided}
+              label={labels.moreInfoAbout(labels.twoSidedPrinting)}
+            />
+          </span>
+          <div
+            className="grid grid-cols-3 gap-1.5"
+            role="group"
+            aria-label={labels.twoSidedPrinting}
+          >
+            {(
+              [
+                ["none", labels.off, File],
+                ["long", labels.longEdge, FlipHorizontal2],
+                ["short", labels.shortEdge, FlipVertical2],
+              ] as const
+            ).map(([value, text, Icon]) => (
+              <button
+                key={value}
+                type="button"
+                disabled={value !== "none" && !duplexSupported}
+                aria-pressed={effectiveDuplex === value}
+                onClick={() => onChangeSetting({ duplex: value })}
+                className={`choice-tile flex h-8.5 items-center justify-center gap-1 px-1.5 text-xs ${
+                  effectiveDuplex === value ? "active" : ""
+                }`}
+              >
+                <Icon size={13} className="shrink-0" aria-hidden="true" />
+                <span className="truncate">{text}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 2-Column Compact Parameter Grid */}
+        <div className="grid grid-cols-2 gap-2">
+          {/* Copies (click stepper or direct keyboard input 1–99) */}
+          <div className="field-card px-2.5 py-2">
+            <label htmlFor={`${idPrefix}-copies`} className="block text-[11px] text-muted">
+              {labels.copies}
+            </label>
+            <div className="mt-1 flex items-center justify-between">
+              <button
+                type="button"
+                className="grid size-6 place-items-center rounded bg-island text-sm text-ink hover:bg-surface-hover"
+                aria-label={labels.decreaseCopies}
                 onClick={() => onChangeSetting({ copies: Math.max(1, settings.copies - 1) })}
               >
                 −
               </button>
-              <span className="grid place-items-center text-xs tabular-nums">
-                {settings.copies}
-              </span>
+              <input
+                id={`${idPrefix}-copies`}
+                type="text"
+                inputMode="numeric"
+                aria-label={labels.copiesInputLabel}
+                className="copies-input text-sm font-semibold tabular-nums"
+                value={copiesDraft ?? String(settings.copies)}
+                onChange={(event) => {
+                  const digits = event.target.value.replace(/\D/g, "").slice(0, 2);
+                  setCopiesDraft(digits);
+                  const parsed = Number.parseInt(digits, 10);
+                  if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 99) {
+                    onChangeSetting({ copies: parsed });
+                  }
+                }}
+                onFocus={() => setCopiesDraft(String(settings.copies))}
+                onBlur={commitCopiesDraft}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                    commitCopiesDraft();
+                    event.currentTarget.blur();
+                  }
+                }}
+              />
               <button
-                aria-label={labels.increaseCopies}
                 type="button"
+                className="grid size-6 place-items-center rounded bg-island text-sm text-ink hover:bg-surface-hover"
+                aria-label={labels.increaseCopies}
                 onClick={() => onChangeSetting({ copies: Math.min(99, settings.copies + 1) })}
               >
                 +
               </button>
             </div>
           </div>
-          <div className="setting-row grid min-h-9.5 grid-cols-[78px_minmax(0,1fr)] items-center gap-2 max-[1240px]:grid-cols-[68px_minmax(0,1fr)]">
-            <label className="text-xs font-620">{labels.paper}</label>
-            <div className="select-shell compact h-7.25 w-38 justify-self-end px-2 max-[1240px]:w-35.5">
+
+          {/* Paper Size */}
+          <div className="field-card px-2.5 py-2">
+            <span className="block text-[11px] text-muted">{labels.paper}</span>
+            <div className="relative mt-1 flex items-center">
               <Select
                 aria-label={labels.paperSize}
+                className="field-select h-6 w-full pr-4 text-xs font-semibold"
                 value={settings.media}
                 onValueChange={(value) => onChangeSetting({ media: value })}
               >
@@ -331,192 +664,164 @@ export function PrintSettingsPanel({
                   </option>
                 ))}
               </Select>
-              <ChevronDown size={14} />
+              <ChevronDown
+                size={12}
+                className="pointer-events-none absolute right-0 text-muted"
+                aria-hidden="true"
+              />
             </div>
           </div>
-          <div className="setting-row grid min-h-9.5 grid-cols-[78px_minmax(0,1fr)] items-center gap-2 max-[1240px]:grid-cols-[68px_minmax(0,1fr)]">
-            <label className="text-xs font-620">
-              {settings.pagesPerSheet > 1 ? labels.outputPageRange : labels.pageRange}
-            </label>
+
+          {/* Page Range with Live Validation + Tooltip */}
+          <div className={`field-card px-2.5 py-2 ${!pageRangeValid ? "is-error" : ""}`}>
+            <div className="flex items-center gap-1">
+              <label htmlFor={`${idPrefix}-range`} className="block text-[11px] text-muted">
+                {settings.pagesPerSheet > 1 ? labels.outputPageRange : labels.pageRange}
+              </label>
+              <InfoTip text={labels.tipPageRange} label={labels.moreInfoAbout(labels.pageRange)} />
+            </div>
             <input
-              className="compact-input h-7.25 w-38 justify-self-end px-2.25 text-xs"
+              id={`${idPrefix}-range`}
+              className="field-input mt-1 h-6 w-full text-xs"
               inputMode="numeric"
+              aria-invalid={!pageRangeValid}
               value={settings.pageRange}
               placeholder={labels.pageRangePlaceholder}
               onChange={(event) => onChangeSetting({ pageRange: event.target.value })}
             />
           </div>
-          <div className="setting-row grid min-h-9.5 grid-cols-[78px_minmax(0,1fr)] items-center gap-2 max-[1240px]:grid-cols-[68px_minmax(0,1fr)]">
-            <label className="text-xs font-620">{labels.orientation}</label>
-            <div className="segmented flex max-w-51.25 justify-self-end p-0.5">
-              {(["auto", "portrait", "landscape"] as const).map((value) => (
-                <button
-                  key={value}
-                  className={settings.orientation === value ? "active" : ""}
-                  type="button"
-                  onClick={() => onChangeSetting({ orientation: value })}
-                >
-                  {value === "auto"
-                    ? labels.auto
-                    : value === "portrait"
-                      ? labels.portrait
-                      : labels.landscape}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
 
-        <div className="setting-section px-3.75 py-2.75 max-[1240px]:px-3">
-          <div className="setting-row grid min-h-9.5 grid-cols-[78px_minmax(0,1fr)] items-center gap-2 max-[1240px]:grid-cols-[68px_minmax(0,1fr)]">
-            <label className="text-xs font-620">{labels.twoSided}</label>
-            <div className="select-shell compact h-7.25 w-38 justify-self-end px-2 max-[1240px]:w-35.5">
+          {/* Color Mode */}
+          <div className="field-card px-2.5 py-2">
+            <span className="block text-[11px] text-muted">{labels.colorMode}</span>
+            <div className="relative mt-1 flex items-center">
               <Select
-                aria-label={labels.twoSidedPrinting}
-                value={settings.duplex}
-                disabled={!printerCapabilities || !printerCapabilities.supportsDuplex}
+                aria-label={labels.colorMode}
+                className="field-select h-6 w-full pr-4 text-xs font-semibold"
+                value={effectiveColor}
+                disabled={!colorSupported}
                 onValueChange={(value) =>
-                  onChangeSetting({ duplex: value as PrintSettings["duplex"] })
+                  onChangeSetting({ color: value as PrintSettings["color"] })
                 }
               >
-                <option value="none">{labels.off}</option>
-                <option value="long">{labels.longEdge}</option>
-                <option value="short">{labels.shortEdge}</option>
+                <option value="auto">{labels.printerDefault}</option>
+                {colorSupported && <option value="color">{labels.color}</option>}
+                {colorSupported && <option value="grayscale">{labels.gray}</option>}
               </Select>
-              <ChevronDown size={14} />
+              <ChevronDown
+                size={12}
+                className="pointer-events-none absolute right-0 text-muted"
+                aria-hidden="true"
+              />
             </div>
           </div>
-          <div className="setting-row grid min-h-9.5 grid-cols-[78px_minmax(0,1fr)] items-center gap-2 max-[1240px]:grid-cols-[68px_minmax(0,1fr)]">
-            <label className="text-xs font-620">{labels.color}</label>
-            <div className="segmented flex max-w-51.25 justify-self-end p-0.5">
-              <button
-                className={settings.color === "auto" ? "active" : ""}
-                type="button"
-                onClick={() => onChangeSetting({ color: "auto" })}
+
+          {/* Orientation */}
+          <div className="field-card px-2.5 py-2">
+            <span className="block text-[11px] text-muted">{labels.orientation}</span>
+            <div className="relative mt-1 flex items-center">
+              <Select
+                aria-label={labels.orientation}
+                className="field-select h-6 w-full pr-4 text-xs font-semibold"
+                value={settings.orientation}
+                onValueChange={(value) =>
+                  onChangeSetting({
+                    orientation: value as PrintSettings["orientation"],
+                  })
+                }
               >
-                {labels.printerDefault}
-              </button>
-              <button
-                className={settings.color === "color" ? "active" : ""}
-                type="button"
-                disabled={!printerCapabilities || !printerCapabilities.supportsColor}
-                onClick={() => onChangeSetting({ color: "color" })}
-              >
-                {labels.color}
-              </button>
-              <button
-                className={settings.color === "grayscale" ? "active" : ""}
-                type="button"
-                disabled={!printerCapabilities || !printerCapabilities.supportsColor}
-                onClick={() => onChangeSetting({ color: "grayscale" })}
-              >
-                {labels.gray}
-              </button>
+                <option value="auto">{labels.auto}</option>
+                <option value="portrait">{labels.portrait}</option>
+                <option value="landscape">{labels.landscape}</option>
+              </Select>
+              <ChevronDown
+                size={12}
+                className="pointer-events-none absolute right-0 text-muted"
+                aria-hidden="true"
+              />
             </div>
           </div>
-          <div className="setting-row grid min-h-9.5 grid-cols-[78px_minmax(0,1fr)] items-center gap-2 max-[1240px]:grid-cols-[68px_minmax(0,1fr)]">
-            <label className="text-xs font-620">{labels.scale}</label>
-            <div className="segmented flex max-w-51.25 justify-self-end p-0.5">
-              <button
-                className={settings.scale === "fit" ? "active" : ""}
-                type="button"
-                onClick={() => onChangeSetting({ scale: "fit" })}
+
+          {/* Scale + Tooltip */}
+          <div className="field-card px-2.5 py-2">
+            <div className="flex items-center gap-1">
+              <span className="block text-[11px] text-muted">{labels.scale}</span>
+              <InfoTip text={labels.tipScale} label={labels.moreInfoAbout(labels.scale)} />
+            </div>
+            <div className="relative mt-1 flex items-center">
+              <Select
+                aria-label={labels.scale}
+                className="field-select h-6 w-full pr-4 text-xs font-semibold"
+                value={settings.scale}
+                onValueChange={(value) =>
+                  onChangeSetting({ scale: value as PrintSettings["scale"] })
+                }
               >
-                {labels.fit}
-              </button>
-              <button
-                className={settings.scale === "actual" ? "active" : ""}
-                type="button"
-                onClick={() => onChangeSetting({ scale: "actual" })}
-              >
-                100%
-              </button>
+                <option value="fit">{labels.fit}</option>
+                <option value="actual">100%</option>
+              </Select>
+              <ChevronDown
+                size={12}
+                className="pointer-events-none absolute right-0 text-muted"
+                aria-hidden="true"
+              />
             </div>
           </div>
         </div>
 
-        <details className="advanced-settings mx-3.25 mb-3 mt-2.5">
-          <summary className="flex min-h-9.5 items-center justify-between px-2.5 text-xs font-680">
-            <span className="flex items-center gap-1.75">
-              <SlidersHorizontal size={15} /> {labels.advanced}
+        {/* Contextual Collate Switch: only appears when printing 2+ copies */}
+        {settings.copies > 1 && (
+          <label className="field-card flex items-center justify-between gap-2 px-2.5 py-2 text-xs text-ink">
+            <span className="flex items-center gap-1 font-medium">
+              <span>{labels.collate}</span>
+              <InfoTip text={labels.tipCollate} label={labels.moreInfoAbout(labels.collate)} />
             </span>
-            <ChevronDown size={15} />
+            <input
+              type="checkbox"
+              role="switch"
+              {...({ switch: "" } as Record<string, string>)}
+              className="switch-input"
+              checked={settings.collate}
+              onChange={(event) => onChangeSetting({ collate: event.target.checked })}
+            />
+          </label>
+        )}
+
+        {!pageRangeValid && (
+          <p className="m-0 text-xs text-status-err" role="alert">
+            {labels.invalidPageRange}
+          </p>
+        )}
+
+        {/* Collapsible Advanced Options with Active Summary Badge */}
+        <details className="disclosure-card field-card">
+          <summary className="flex h-8.5 items-center justify-between gap-2 px-2.5 text-xs font-medium text-muted hover:text-ink">
+            <span className="flex shrink-0 items-center gap-1.5">
+              <SlidersHorizontal size={13} />
+              <span>{labels.advanced}</span>
+            </span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              {advancedSummary && (
+                <span className="truncate text-[11px] font-normal text-accent-text">
+                  {advancedSummary}
+                </span>
+              )}
+              <ChevronDown size={13} className="disclosure-chevron shrink-0" />
+            </span>
           </summary>
-          <div className="advanced-settings-body px-2.5 pb-2 pt-0.5">
-            {selected?.format === "xlsx" && (
-              <>
-                <div className="surface-label mb-1 mt-1 text-[10px] font-700 uppercase tracking-[0.08em]">
-                  {labels.documentOptions}
-                </div>
-                <div className="setting-row grid min-h-9.5 grid-cols-[88px_minmax(0,1fr)] items-center gap-2 max-[1240px]:grid-cols-[68px_minmax(0,1fr)]">
-                  <label className="text-xs font-620">{labels.sheets}</label>
-                  <div className="select-shell compact h-7.25 w-38 justify-self-end px-2 max-[1240px]:w-35.5">
-                    <Select
-                      aria-label={labels.sheets}
-                      value={selected.renderOptions.xlsxSheet}
-                      onValueChange={(value) =>
-                        onChangeRenderOptions({
-                          xlsxSheet: value === "all" ? "all" : Number(value),
-                        })
-                      }
-                    >
-                      <option value="all">{labels.allSheets}</option>
-                      {selected.sheetNames?.map((name, index) => (
-                        <option key={`${index}-${name}`} value={index}>
-                          {name}
-                        </option>
-                      ))}
-                    </Select>
-                    <ChevronDown size={14} />
-                  </div>
-                </div>
-                <div className="setting-row grid min-h-9.5 grid-cols-[88px_minmax(0,1fr)] items-center gap-2 max-[1240px]:grid-cols-[68px_minmax(0,1fr)]">
-                  <label className="text-xs font-620">{labels.spreadsheetScale}</label>
-                  <div className="segmented flex max-w-51.25 justify-self-end p-0.5">
-                    <button
-                      className={selected.renderOptions.xlsxScale === "fit-width" ? "active" : ""}
-                      type="button"
-                      onClick={() => onChangeRenderOptions({ xlsxScale: "fit-width" })}
-                    >
-                      {labels.fitWidth}
-                    </button>
-                    <button
-                      className={selected.renderOptions.xlsxScale === "actual" ? "active" : ""}
-                      type="button"
-                      onClick={() => onChangeRenderOptions({ xlsxScale: "actual" })}
-                    >
-                      100%
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-            {selected?.format === "image" && (
-              <div className="setting-row grid min-h-9.5 grid-cols-[88px_minmax(0,1fr)] items-center gap-2 max-[1240px]:grid-cols-[68px_minmax(0,1fr)]">
-                <label className="text-xs font-620">{labels.imageSizing}</label>
-                <div className="segmented flex max-w-51.25 justify-self-end p-0.5">
-                  <button
-                    className={selected.renderOptions.imageSizing === "fit" ? "active" : ""}
-                    type="button"
-                    onClick={() => onChangeRenderOptions({ imageSizing: "fit" })}
-                  >
-                    {labels.fit}
-                  </button>
-                  <button
-                    className={selected.renderOptions.imageSizing === "actual" ? "active" : ""}
-                    type="button"
-                    onClick={() => onChangeRenderOptions({ imageSizing: "actual" })}
-                  >
-                    {labels.actualSize}
-                  </button>
-                </div>
-              </div>
-            )}
-            <div className="setting-row grid min-h-9.5 grid-cols-[88px_minmax(0,1fr)] items-center gap-2 max-[1240px]:grid-cols-[68px_minmax(0,1fr)]">
-              <label className="text-xs font-620">{labels.pagesPerSheet}</label>
-              <div className="select-shell compact h-7.25 w-38 justify-self-end px-2 max-[1240px]:w-35.5">
+          <div className="space-y-2 border-t border-line px-2.5 py-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1 text-muted">
+                <span>{labels.pagesPerSheet}</span>
+                <InfoTip
+                  text={labels.tipPagesPerSheet}
+                  label={labels.moreInfoAbout(labels.pagesPerSheet)}
+                />
+              </span>
+              <div className="relative w-28">
                 <Select
                   aria-label={labels.pagesPerSheet}
+                  className="surface-button h-7 w-full pl-2 pr-6 text-xs"
                   value={settings.pagesPerSheet}
                   onValueChange={(value) =>
                     onChangeSetting({
@@ -530,16 +835,23 @@ export function PrintSettingsPanel({
                     </option>
                   ))}
                 </Select>
-                <ChevronDown size={14} />
+                <ChevronDown
+                  size={12}
+                  className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted"
+                  aria-hidden="true"
+                />
               </div>
             </div>
-            <div className="setting-row grid min-h-9.5 grid-cols-[88px_minmax(0,1fr)] items-center gap-2 max-[1240px]:grid-cols-[68px_minmax(0,1fr)]">
-              <label className="text-xs font-620">
-                {settings.pagesPerSheet > 1 ? labels.outputPageSet : labels.pageSet}
-              </label>
-              <div className="select-shell compact h-7.25 w-38 justify-self-end px-2 max-[1240px]:w-35.5">
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1 text-muted">
+                <span>{settings.pagesPerSheet > 1 ? labels.outputPageSet : labels.pageSet}</span>
+                <InfoTip text={labels.tipPageSet} label={labels.moreInfoAbout(labels.pageSet)} />
+              </span>
+              <div className="relative w-28">
                 <Select
                   aria-label={settings.pagesPerSheet > 1 ? labels.outputPageSet : labels.pageSet}
+                  className="surface-button h-7 w-full pl-2 pr-6 text-xs"
                   value={settings.pageSet}
                   onValueChange={(value) =>
                     onChangeSetting({ pageSet: value as PrintSettings["pageSet"] })
@@ -549,23 +861,39 @@ export function PrintSettingsPanel({
                   <option value="odd">{labels.oddPages}</option>
                   <option value="even">{labels.evenPages}</option>
                 </Select>
-                <ChevronDown size={14} />
+                <ChevronDown
+                  size={12}
+                  className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted"
+                  aria-hidden="true"
+                />
               </div>
             </div>
-            <label className="toggle-row flex min-h-9.5 items-center justify-between gap-2.5 text-xs font-620">
-              <span>{labels.reverseOrder}</span>
+
+            <label className="flex items-center justify-between gap-2 py-0.5 text-muted">
+              <span className="flex items-center gap-1">
+                <span>{labels.reverseOrder}</span>
+                <InfoTip
+                  text={labels.tipReverse}
+                  label={labels.moreInfoAbout(labels.reverseOrder)}
+                />
+              </span>
               <input
                 type="checkbox"
+                role="switch"
+                {...({ switch: "" } as Record<string, string>)}
+                className="switch-input"
                 checked={settings.reverse}
                 onChange={(event) => onChangeSetting({ reverse: event.target.checked })}
               />
             </label>
+
             {!!printerCapabilities?.trays.length && (
-              <div className="setting-row grid min-h-9.5 grid-cols-[88px_minmax(0,1fr)] items-center gap-2 max-[1240px]:grid-cols-[68px_minmax(0,1fr)]">
-                <label className="text-xs font-620">{labels.paperSource}</label>
-                <div className="select-shell compact h-7.25 w-38 justify-self-end px-2 max-[1240px]:w-35.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">{labels.paperSource}</span>
+                <div className="relative w-32">
                   <Select
                     aria-label={labels.paperSource}
+                    className="surface-button h-7 w-full pl-2 pr-6 text-xs"
                     value={settings.tray}
                     onValueChange={(value) => onChangeSetting({ tray: value })}
                   >
@@ -576,16 +904,22 @@ export function PrintSettingsPanel({
                       </option>
                     ))}
                   </Select>
-                  <ChevronDown size={14} />
+                  <ChevronDown
+                    size={12}
+                    className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted"
+                    aria-hidden="true"
+                  />
                 </div>
               </div>
             )}
+
             {!!printerCapabilities?.qualities.length && (
-              <div className="setting-row grid min-h-9.5 grid-cols-[88px_minmax(0,1fr)] items-center gap-2 max-[1240px]:grid-cols-[68px_minmax(0,1fr)]">
-                <label className="text-xs font-620">{labels.printQuality}</label>
-                <div className="select-shell compact h-7.25 w-38 justify-self-end px-2 max-[1240px]:w-35.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">{labels.printQuality}</span>
+                <div className="relative w-32">
                   <Select
                     aria-label={labels.printQuality}
+                    className="surface-button h-7 w-full pl-2 pr-6 text-xs"
                     value={settings.quality}
                     onValueChange={(value) =>
                       onChangeSetting({ quality: value as PrintSettings["quality"] })
@@ -604,7 +938,11 @@ export function PrintSettingsPanel({
                       "5",
                     ]) && <option value="high">{labels.qualityHigh}</option>}
                   </Select>
-                  <ChevronDown size={14} />
+                  <ChevronDown
+                    size={12}
+                    className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted"
+                    aria-hidden="true"
+                  />
                 </div>
               </div>
             )}
@@ -612,72 +950,76 @@ export function PrintSettingsPanel({
         </details>
       </fieldset>
 
-      <div className="print-actions shrink-0 px-3.25 pb-3.5 pt-3">
-        <div
-          className="print-estimate grid grid-cols-2 gap-2 pb-2.5"
-          aria-label={labels.estimatedSheets}
-        >
-          <div className="min-w-0 px-2.5 py-2.25">
-            <span className="text-xs">{labels.estimatedSheets}</span>
-            <strong className="mt-0.75 block text-base tabular-nums">
-              {printEstimate.unknownItems === pendingCount && pendingCount
+      {/* Anchored Footer: Estimate + Primary CTA + Active Job Cancel */}
+      <div className="mt-2.5 shrink-0 space-y-2 border-t border-line pt-2.5">
+        <div className="grid grid-cols-2 gap-1.5">
+          <div className="field-card flex items-baseline justify-between px-2.5 py-1.5">
+            <span className="text-xs text-muted">{labels.estimatedSheets}</span>
+            <strong className="text-sm font-semibold tabular-nums text-ink">
+              {printEstimate.unknownItems === pendingCount && pendingCount > 0
                 ? "—"
                 : printEstimate.sheets}
             </strong>
           </div>
-          <div className="min-w-0 px-2.5 py-2.25">
-            <span className="text-xs">{labels.printedPages}</span>
-            <strong className="mt-0.75 block text-base tabular-nums">
-              {printEstimate.unknownItems === pendingCount && pendingCount
+          <div className="field-card flex items-baseline justify-between px-2.5 py-1.5">
+            <span className="text-xs text-muted">{labels.printedPages}</span>
+            <strong className="text-sm font-semibold tabular-nums text-ink">
+              {printEstimate.unknownItems === pendingCount && pendingCount > 0
                 ? "—"
                 : printEstimate.printedPages}
             </strong>
           </div>
           {printEstimate.unknownItems > 0 && (
-            <small className="col-span-2 px-0.5 text-xs">
+            <small className="col-span-2 px-0.5 text-[11px] text-muted">
               {labels.estimatePartial} · {printEstimate.unknownItems}
             </small>
           )}
         </div>
-        <div className="submission-note mb-2.5 flex items-start gap-2">
-          <span className="mt-0.5 size-1.75 shrink-0" />
-          <p>
-            <strong>{labels.submissionTitle}</strong> {labels.submissionBody}
-          </p>
-        </div>
-        <div className="action-row flex gap-1.75">
+
+        <div className="flex gap-1.5">
           {(queueRunning || queuePaused) && pendingCount > 0 && (
             <button
-              className="secondary-action flex h-10.5 items-center gap-1.25 px-2.75 text-xs"
+              className="surface-button flex h-10 items-center gap-1.5 px-3 text-xs font-medium"
               type="button"
               onClick={onToggleQueuePause}
             >
-              {queuePaused ? <Play size={16} /> : <Pause size={16} />}
-              {queuePaused ? labels.resumeQueue : labels.pauseQueue}
+              {queuePaused ? <Play size={14} /> : <Pause size={14} />}
+              <span>{queuePaused ? labels.resumeQueue : labels.pauseQueue}</span>
             </button>
           )}
           <button
-            className="print-button flex h-10.5 flex-1 items-center justify-center gap-1.75 text-sm font-760"
+            className="primary-button flex h-10 flex-1 items-center justify-center gap-1.5 text-sm font-semibold"
             type="button"
-            disabled={!pendingCount || !selectedPrinter || !printerCapabilities || queueRunning}
+            disabled={
+              !pendingCount ||
+              !selectedPrinter ||
+              !printerCapabilities ||
+              queueRunning ||
+              !pageRangeValid
+            }
             onClick={onStartQueue}
           >
-            <Printer size={17} /> {labels.reviewBatch} · {pendingCount}
+            <Printer size={15} />
+            <span>
+              {labels.reviewBatch} · {pendingCount}
+            </span>
           </button>
         </div>
+
         {activeItems
           .filter((item) => item.systemJobId)
           .map((item) => (
             <button
-              className="active-job mt-1.75 flex w-full justify-between gap-2 px-1 py-1.5 text-xs"
+              className="flex w-full items-center justify-between gap-2 border-t border-line pt-1.5 text-xs text-muted transition-colors hover:text-ink"
               type="button"
               key={item.id}
               onClick={() => onCancelJob(item)}
             >
-              <span className="flex min-w-0 max-w-58.75 items-center gap-1 overflow-hidden text-ellipsis whitespace-nowrap">
-                <StatusIcon state={item.state} /> {item.name}
+              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                <StatusIcon state={item.state} />
+                <span className="truncate">{item.name}</span>
               </span>
-              <small className="shrink-0">{labels.cancel}</small>
+              <span className="shrink-0 font-medium text-status-err">{labels.cancel}</span>
             </button>
           ))}
       </div>
