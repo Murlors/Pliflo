@@ -77,15 +77,33 @@ export function AppTopbar({
       }}
     >
       <div className="flex min-w-0 items-center gap-2">
-        <div className="brand-mark flex items-end gap-0.5" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </div>
+        <svg className="size-4.5 shrink-0" viewBox="212 208 600 608" fill="none" aria-hidden="true">
+          <rect
+            x="250"
+            y="238"
+            width="126"
+            height="548"
+            rx="63"
+            transform="rotate(-7 250 238)"
+            fill="var(--accent)"
+          />
+          <rect x="449" y="224" width="126" height="576" rx="63" fill="var(--ink)" />
+          <path
+            d="M636 286C636 251 664 223 699 223H712C747 223 775 251 775 286V443C775 478 747 506 712 506H699C664 506 636 478 636 443V286Z"
+            fill="var(--ink)"
+          />
+          <path
+            d="M636 580C636 545 664 517 699 517H712C747 517 775 545 775 580V737C775 772 747 800 712 800H699C664 800 636 772 636 737V580Z"
+            fill="var(--accent)"
+          />
+        </svg>
         <span className="text-sm font-semibold tracking-tight text-ink">Pliflo</span>
       </div>
 
-      <div className="printer-pill flex h-7.5 max-w-[min(420px,46vw)] items-center gap-1.5 px-2.5 text-xs">
+      <div
+        data-select-anchor
+        className="printer-pill flex h-7.5 max-w-[min(420px,46vw)] items-center gap-1.5 px-2.5 text-xs"
+      >
         <span className={`status-dot ${healthColorClass}`} title={healthTitle} aria-hidden="true" />
         <Printer size={13} className="shrink-0 text-muted" aria-hidden="true" />
         <div className="relative flex min-w-0 flex-1 items-center">

@@ -39,7 +39,13 @@ export function Select({
   const [open, setOpen] = useState(false);
   const [portal, setPortal] = useState<Element | null>(null);
   const [active, setActive] = useState(0);
-  const [position, setPosition] = useState({ left: 0, top: 0, width: 0, maxHeight: 280 });
+  const [position, setPosition] = useState<{
+    left: number;
+    top: number;
+    minWidth: number;
+    maxWidth: number;
+    maxHeight: number;
+  } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const search = useRef({ text: "", time: 0 });
@@ -55,6 +61,7 @@ export function Select({
     setPortal(
       trigger.current?.closest("dialog") ?? trigger.current?.closest(".app-shell") ?? document.body,
     );
+    setPosition(null);
     setOpen(true);
   };
   const choose = (index: number) => {
@@ -67,16 +74,35 @@ export function Select({
 
   useLayoutEffect(() => {
     if (!open || !trigger.current) return;
-    const rect = trigger.current.parentElement!.getBoundingClientRect();
+    const anchor =
+      trigger.current.closest<HTMLElement>("[data-select-anchor]") ??
+      trigger.current.parentElement!;
+    const rect = anchor.getBoundingClientRect();
+    const maxAllowedWidth = Math.min(Math.max(rect.width, 460), window.innerWidth - 16);
+    const minWidth = Math.min(Math.max(rect.width, 180), maxAllowedWidth);
     const below = window.innerHeight - rect.bottom - 8;
     const above = rect.top - 8;
-    const height = Math.min(280, Math.max(below, above), options.length * 34 + 8);
-    const width = Math.min(Math.max(rect.width, 180), window.innerWidth - 16);
+
+    const measuredWidth = menu.current
+      ? Math.min(
+          maxAllowedWidth,
+          Math.max(minWidth, Math.ceil(menu.current.getBoundingClientRect().width)),
+        )
+      : minWidth;
+    const measuredHeight = menu.current
+      ? Math.min(280, Math.ceil(menu.current.scrollHeight))
+      : Math.min(280, options.length * 36 + 10);
+
+    const openBelow = below >= measuredHeight || below >= above;
+    const available = openBelow ? below : above;
+    const maxHeight = Math.max(48, Math.min(280, available));
+    const finalHeight = Math.min(measuredHeight, maxHeight);
     setPosition({
-      left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
-      top: below >= height ? rect.bottom + 4 : Math.max(8, rect.top - height - 4),
-      width,
-      maxHeight: height,
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - measuredWidth - 8)),
+      top: openBelow ? rect.bottom + 4 : Math.max(8, rect.top - finalHeight - 4),
+      minWidth,
+      maxWidth: maxAllowedWidth,
+      maxHeight,
     });
   }, [open, options.length]);
 
@@ -207,8 +233,17 @@ export function Select({
             id={id}
             role="listbox"
             aria-label={label}
-            className="select-menu fixed z-[200] overflow-y-auto p-1"
-            style={position}
+            className="select-menu fixed z-[200] w-max overflow-y-auto p-1"
+            style={
+              position ?? {
+                left: -9999,
+                top: -9999,
+                minWidth: 180,
+                maxWidth: 460,
+                maxHeight: 280,
+                visibility: "hidden",
+              }
+            }
             onPointerDown={(event) => event.preventDefault()}
           >
             {options.map((option, index) => (

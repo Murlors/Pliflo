@@ -588,204 +588,216 @@ export function PrintSettingsPanel({
           </div>
         </div>
 
-        {/* 2-Column Compact Parameter Grid */}
-        <div className="grid grid-cols-2 gap-2">
-          {/* Copies (click stepper or direct keyboard input 1–99) */}
-          <div className="field-card px-2.5 py-2">
-            <label htmlFor={`${idPrefix}-copies`} className="block text-[11px] text-muted">
-              {labels.copies}
-            </label>
-            <div className="mt-1 flex items-center justify-between">
-              <button
-                type="button"
-                className="grid size-6 place-items-center rounded bg-island text-sm text-ink hover:bg-surface-hover"
-                aria-label={labels.decreaseCopies}
-                onClick={() => onChangeSetting({ copies: Math.max(1, settings.copies - 1) })}
-              >
-                −
-              </button>
-              <input
-                id={`${idPrefix}-copies`}
-                type="text"
-                inputMode="numeric"
-                aria-label={labels.copiesInputLabel}
-                className="copies-input text-sm font-semibold tabular-nums"
-                value={copiesDraft ?? String(settings.copies)}
-                onChange={(event) => {
-                  const digits = event.target.value.replace(/\D/g, "").slice(0, 2);
-                  setCopiesDraft(digits);
-                  const parsed = Number.parseInt(digits, 10);
-                  if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 99) {
-                    onChangeSetting({ copies: parsed });
-                  }
-                }}
-                onFocus={() => setCopiesDraft(String(settings.copies))}
-                onBlur={commitCopiesDraft}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-                    commitCopiesDraft();
-                    event.currentTarget.blur();
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="grid size-6 place-items-center rounded bg-island text-sm text-ink hover:bg-surface-hover"
-                aria-label={labels.increaseCopies}
-                onClick={() => onChangeSetting({ copies: Math.min(99, settings.copies + 1) })}
-              >
-                +
-              </button>
-            </div>
-          </div>
-
-          {/* Paper Size */}
-          <div className="field-card px-2.5 py-2">
-            <span className="block text-[11px] text-muted">{labels.paper}</span>
-            <div className="relative mt-1 flex items-center">
-              <Select
-                aria-label={labels.paperSize}
-                className="field-select h-6 w-full pr-4 text-xs font-semibold"
-                value={settings.media}
-                onValueChange={(value) => onChangeSetting({ media: value })}
-              >
-                {(printerCapabilities?.media.length
-                  ? printerCapabilities.media
-                  : [
-                      { value: "A4", label: "A4", isDefault: true },
-                      { value: "Letter", label: "Letter", isDefault: false },
-                      { value: "Legal", label: "Legal", isDefault: false },
-                    ]
-                ).map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-              <ChevronDown
-                size={12}
-                className="pointer-events-none absolute right-0 text-muted"
-                aria-hidden="true"
-              />
-            </div>
-          </div>
-
-          {/* Page Range with Live Validation + Tooltip */}
-          <div className={`field-card px-2.5 py-2 ${!pageRangeValid ? "is-error" : ""}`}>
-            <div className="flex items-center gap-1">
-              <label htmlFor={`${idPrefix}-range`} className="block text-[11px] text-muted">
-                {settings.pagesPerSheet > 1 ? labels.outputPageRange : labels.pageRange}
+        {/* Unified Parameter Panel (replaces 6 separate nested boxes with crisp hairline dividers) */}
+        <div className="field-card divide-y divide-line overflow-hidden">
+          <div className="grid grid-cols-2 divide-x divide-line">
+            {/* Copies (click stepper or direct keyboard input 1–99) */}
+            <div className="px-2.5 py-2">
+              <label htmlFor={`${idPrefix}-copies`} className="block text-[11px] text-muted">
+                {labels.copies}
               </label>
-              <InfoTip text={labels.tipPageRange} label={labels.moreInfoAbout(labels.pageRange)} />
+              <div className="mt-1 flex items-center justify-between">
+                <button
+                  type="button"
+                  className="grid size-6 place-items-center rounded bg-island text-sm text-ink hover:bg-surface-hover"
+                  aria-label={labels.decreaseCopies}
+                  onClick={() => onChangeSetting({ copies: Math.max(1, settings.copies - 1) })}
+                >
+                  −
+                </button>
+                <input
+                  id={`${idPrefix}-copies`}
+                  type="text"
+                  inputMode="numeric"
+                  aria-label={labels.copiesInputLabel}
+                  className="copies-input text-sm font-semibold tabular-nums"
+                  value={copiesDraft ?? String(settings.copies)}
+                  onChange={(event) => {
+                    const digits = event.target.value.replace(/\D/g, "").slice(0, 2);
+                    setCopiesDraft(digits);
+                    const parsed = Number.parseInt(digits, 10);
+                    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 99) {
+                      onChangeSetting({ copies: parsed });
+                    }
+                  }}
+                  onFocus={() => setCopiesDraft(String(settings.copies))}
+                  onBlur={commitCopiesDraft}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                      commitCopiesDraft();
+                      event.currentTarget.blur();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="grid size-6 place-items-center rounded bg-island text-sm text-ink hover:bg-surface-hover"
+                  aria-label={labels.increaseCopies}
+                  onClick={() => onChangeSetting({ copies: Math.min(99, settings.copies + 1) })}
+                >
+                  +
+                </button>
+              </div>
             </div>
-            <input
-              id={`${idPrefix}-range`}
-              className="field-input mt-1 h-6 w-full text-xs"
-              inputMode="numeric"
-              aria-invalid={!pageRangeValid}
-              value={settings.pageRange}
-              placeholder={labels.pageRangePlaceholder}
-              onChange={(event) => onChangeSetting({ pageRange: event.target.value })}
-            />
+
+            {/* Paper Size */}
+            <div className="px-2.5 py-2">
+              <span className="block text-[11px] text-muted">{labels.paper}</span>
+              <div className="relative mt-1 flex items-center">
+                <Select
+                  aria-label={labels.paperSize}
+                  className="field-select h-6 w-full pr-4 text-xs font-semibold"
+                  value={settings.media}
+                  onValueChange={(value) => onChangeSetting({ media: value })}
+                >
+                  {(printerCapabilities?.media.length
+                    ? printerCapabilities.media
+                    : [
+                        { value: "A4", label: "A4", isDefault: true },
+                        { value: "Letter", label: "Letter", isDefault: false },
+                        { value: "Legal", label: "Legal", isDefault: false },
+                      ]
+                  ).map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+                <ChevronDown
+                  size={12}
+                  className="pointer-events-none absolute right-0 text-muted"
+                  aria-hidden="true"
+                />
+              </div>
+            </div>
           </div>
 
-          {/* Color Mode */}
-          <div className="field-card px-2.5 py-2">
-            <span className="block text-[11px] text-muted">{labels.colorMode}</span>
-            <div className="relative mt-1 flex items-center">
-              <Select
-                aria-label={labels.colorMode}
-                className="field-select h-6 w-full pr-4 text-xs font-semibold"
-                value={effectiveColor}
-                disabled={!colorSupported}
-                onValueChange={(value) =>
-                  onChangeSetting({ color: value as PrintSettings["color"] })
-                }
-              >
-                <option value="auto">{labels.printerDefault}</option>
-                {colorSupported && <option value="color">{labels.color}</option>}
-                {colorSupported && <option value="grayscale">{labels.gray}</option>}
-              </Select>
-              <ChevronDown
-                size={12}
-                className="pointer-events-none absolute right-0 text-muted"
-                aria-hidden="true"
+          <div className="grid grid-cols-2 divide-x divide-line">
+            {/* Page Range with Live Validation + Tooltip */}
+            <div className={`px-2.5 py-2 ${!pageRangeValid ? "bg-[var(--status-err-bg)]" : ""}`}>
+              <div className="flex items-center gap-1">
+                <label htmlFor={`${idPrefix}-range`} className="block text-[11px] text-muted">
+                  {settings.pagesPerSheet > 1 ? labels.outputPageRange : labels.pageRange}
+                </label>
+                <InfoTip
+                  text={labels.tipPageRange}
+                  label={labels.moreInfoAbout(labels.pageRange)}
+                />
+              </div>
+              <input
+                id={`${idPrefix}-range`}
+                className="field-input mt-1 h-6 w-full text-xs"
+                inputMode="numeric"
+                aria-invalid={!pageRangeValid}
+                value={settings.pageRange}
+                placeholder={labels.pageRangePlaceholder}
+                onChange={(event) => onChangeSetting({ pageRange: event.target.value })}
               />
+            </div>
+
+            {/* Color Mode */}
+            <div className="px-2.5 py-2">
+              <span className="block text-[11px] text-muted">{labels.colorMode}</span>
+              <div className="relative mt-1 flex items-center">
+                <Select
+                  aria-label={labels.colorMode}
+                  className="field-select h-6 w-full pr-4 text-xs font-semibold"
+                  value={effectiveColor}
+                  disabled={!colorSupported}
+                  onValueChange={(value) =>
+                    onChangeSetting({ color: value as PrintSettings["color"] })
+                  }
+                >
+                  <option value="auto">{labels.printerDefault}</option>
+                  {colorSupported && <option value="color">{labels.color}</option>}
+                  {colorSupported && <option value="grayscale">{labels.gray}</option>}
+                </Select>
+                <ChevronDown
+                  size={12}
+                  className="pointer-events-none absolute right-0 text-muted"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
           </div>
 
-          {/* Orientation */}
-          <div className="field-card px-2.5 py-2">
-            <span className="block text-[11px] text-muted">{labels.orientation}</span>
-            <div className="relative mt-1 flex items-center">
-              <Select
-                aria-label={labels.orientation}
-                className="field-select h-6 w-full pr-4 text-xs font-semibold"
-                value={settings.orientation}
-                onValueChange={(value) =>
-                  onChangeSetting({
-                    orientation: value as PrintSettings["orientation"],
-                  })
-                }
-              >
-                <option value="auto">{labels.auto}</option>
-                <option value="portrait">{labels.portrait}</option>
-                <option value="landscape">{labels.landscape}</option>
-              </Select>
-              <ChevronDown
-                size={12}
-                className="pointer-events-none absolute right-0 text-muted"
-                aria-hidden="true"
-              />
+          <div className="grid grid-cols-2 divide-x divide-line">
+            {/* Orientation */}
+            <div className="px-2.5 py-2">
+              <span className="block text-[11px] text-muted">{labels.orientation}</span>
+              <div className="relative mt-1 flex items-center">
+                <Select
+                  aria-label={labels.orientation}
+                  className="field-select h-6 w-full pr-4 text-xs font-semibold"
+                  value={settings.orientation}
+                  onValueChange={(value) =>
+                    onChangeSetting({
+                      orientation: value as PrintSettings["orientation"],
+                    })
+                  }
+                >
+                  <option value="auto">{labels.auto}</option>
+                  <option value="portrait">{labels.portrait}</option>
+                  <option value="landscape">{labels.landscape}</option>
+                </Select>
+                <ChevronDown
+                  size={12}
+                  className="pointer-events-none absolute right-0 text-muted"
+                  aria-hidden="true"
+                />
+              </div>
+            </div>
+
+            {/* Scale + Tooltip */}
+            <div className="px-2.5 py-2">
+              <div className="flex items-center gap-1">
+                <span className="block text-[11px] text-muted">{labels.scale}</span>
+                <InfoTip text={labels.tipScale} label={labels.moreInfoAbout(labels.scale)} />
+              </div>
+              <div className="relative mt-1 flex items-center">
+                <Select
+                  aria-label={labels.scale}
+                  className="field-select h-6 w-full pr-4 text-xs font-semibold"
+                  value={settings.scale}
+                  onValueChange={(value) =>
+                    onChangeSetting({ scale: value as PrintSettings["scale"] })
+                  }
+                >
+                  <option value="fit">{labels.fit}</option>
+                  <option value="actual">100%</option>
+                </Select>
+                <ChevronDown
+                  size={12}
+                  className="pointer-events-none absolute right-0 text-muted"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
           </div>
 
-          {/* Scale + Tooltip */}
-          <div className="field-card px-2.5 py-2">
-            <div className="flex items-center gap-1">
-              <span className="block text-[11px] text-muted">{labels.scale}</span>
-              <InfoTip text={labels.tipScale} label={labels.moreInfoAbout(labels.scale)} />
-            </div>
-            <div className="relative mt-1 flex items-center">
-              <Select
-                aria-label={labels.scale}
-                className="field-select h-6 w-full pr-4 text-xs font-semibold"
-                value={settings.scale}
-                onValueChange={(value) =>
-                  onChangeSetting({ scale: value as PrintSettings["scale"] })
-                }
-              >
-                <option value="fit">{labels.fit}</option>
-                <option value="actual">100%</option>
-              </Select>
-              <ChevronDown
-                size={12}
-                className="pointer-events-none absolute right-0 text-muted"
-                aria-hidden="true"
+          {/* Contextual Collate Switch: only appears when printing 2+ copies */}
+          {settings.copies > 1 && (
+            <div className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs text-ink">
+              <span className="flex items-center gap-1 font-medium">
+                <label htmlFor={`${idPrefix}-collate`} className="cursor-pointer">
+                  {labels.collate}
+                </label>
+                <InfoTip text={labels.tipCollate} label={labels.moreInfoAbout(labels.collate)} />
+              </span>
+              <input
+                id={`${idPrefix}-collate`}
+                type="checkbox"
+                role="switch"
+                {...({ switch: "" } as Record<string, string>)}
+                className="switch-input"
+                checked={settings.collate}
+                onChange={(event) => onChangeSetting({ collate: event.target.checked })}
               />
             </div>
-          </div>
+          )}
         </div>
-
-        {/* Contextual Collate Switch: only appears when printing 2+ copies */}
-        {settings.copies > 1 && (
-          <label className="field-card flex items-center justify-between gap-2 px-2.5 py-2 text-xs text-ink">
-            <span className="flex items-center gap-1 font-medium">
-              <span>{labels.collate}</span>
-              <InfoTip text={labels.tipCollate} label={labels.moreInfoAbout(labels.collate)} />
-            </span>
-            <input
-              type="checkbox"
-              role="switch"
-              {...({ switch: "" } as Record<string, string>)}
-              className="switch-input"
-              checked={settings.collate}
-              onChange={(event) => onChangeSetting({ collate: event.target.checked })}
-            />
-          </label>
-        )}
 
         {!pageRangeValid && (
           <p className="m-0 text-xs text-status-err" role="alert">
@@ -869,15 +881,18 @@ export function PrintSettingsPanel({
               </div>
             </div>
 
-            <label className="flex items-center justify-between gap-2 py-0.5 text-muted">
+            <div className="flex items-center justify-between gap-2 py-0.5 text-muted">
               <span className="flex items-center gap-1">
-                <span>{labels.reverseOrder}</span>
+                <label htmlFor={`${idPrefix}-reverse`} className="cursor-pointer">
+                  {labels.reverseOrder}
+                </label>
                 <InfoTip
                   text={labels.tipReverse}
                   label={labels.moreInfoAbout(labels.reverseOrder)}
                 />
               </span>
               <input
+                id={`${idPrefix}-reverse`}
                 type="checkbox"
                 role="switch"
                 {...({ switch: "" } as Record<string, string>)}
@@ -885,7 +900,7 @@ export function PrintSettingsPanel({
                 checked={settings.reverse}
                 onChange={(event) => onChangeSetting({ reverse: event.target.checked })}
               />
-            </label>
+            </div>
 
             {!!printerCapabilities?.trays.length && (
               <div className="flex items-center justify-between gap-2">
@@ -950,31 +965,34 @@ export function PrintSettingsPanel({
         </details>
       </fieldset>
 
-      {/* Anchored Footer: Estimate + Primary CTA + Active Job Cancel */}
+      {/* Anchored Footer: Quiet Inline Estimate + Primary CTA + Active Job Cancel */}
       <div className="mt-2.5 shrink-0 space-y-2 border-t border-line pt-2.5">
-        <div className="grid grid-cols-2 gap-1.5">
-          <div className="field-card flex items-baseline justify-between px-2.5 py-1.5">
-            <span className="text-xs text-muted">{labels.estimatedSheets}</span>
+        <div className="flex flex-wrap items-baseline justify-center gap-x-2.5 gap-y-0.5 px-0.5 text-xs">
+          <span className="flex items-baseline gap-1 text-muted">
+            <span>{labels.estimatedSheets}</span>
             <strong className="text-sm font-semibold tabular-nums text-ink">
               {printEstimate.unknownItems === pendingCount && pendingCount > 0
                 ? "—"
                 : printEstimate.sheets}
             </strong>
-          </div>
-          <div className="field-card flex items-baseline justify-between px-2.5 py-1.5">
-            <span className="text-xs text-muted">{labels.printedPages}</span>
+          </span>
+          <span className="text-muted/50" aria-hidden="true">
+            ·
+          </span>
+          <span className="flex items-baseline gap-1 text-muted">
+            <span>{labels.printedPages}</span>
             <strong className="text-sm font-semibold tabular-nums text-ink">
               {printEstimate.unknownItems === pendingCount && pendingCount > 0
                 ? "—"
                 : printEstimate.printedPages}
             </strong>
-          </div>
-          {printEstimate.unknownItems > 0 && (
-            <small className="col-span-2 px-0.5 text-[11px] text-muted">
-              {labels.estimatePartial} · {printEstimate.unknownItems}
-            </small>
-          )}
+          </span>
         </div>
+        {printEstimate.unknownItems > 0 && (
+          <p className="m-0 px-0.5 text-center text-[11px] text-muted">
+            {labels.estimatePartial} · {printEstimate.unknownItems}
+          </p>
+        )}
 
         <div className="flex gap-1.5">
           {(queueRunning || queuePaused) && pendingCount > 0 && (

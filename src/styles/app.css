@@ -30,26 +30,6 @@
   border-radius: var(--radius-card);
 }
 
-/* Brand mark (geometric print sheets; 3 vertical bars matching the Pliflo icon) */
-.brand-mark span {
-  width: 3px;
-  border-radius: 1px;
-  background: var(--muted);
-}
-
-.brand-mark span:nth-child(1) {
-  height: 11px;
-}
-
-.brand-mark span:nth-child(2) {
-  height: 16px;
-  background: var(--accent);
-}
-
-.brand-mark span:nth-child(3) {
-  height: 8px;
-}
-
 /* Unified interactive controls */
 .surface-button,
 .icon-button {
@@ -235,7 +215,7 @@
   border-radius: var(--radius-card);
   background: var(--island);
   color: var(--ink);
-  box-shadow: var(--dialog-shadow);
+  box-shadow: var(--popover-shadow);
   overscroll-behavior: contain;
 }
 
@@ -245,16 +225,17 @@
   cursor: pointer;
 }
 
+.select-option[data-active="true"] {
+  background: var(--surface-hover);
+}
+
 .select-option[aria-selected="true"] {
   font-weight: 600;
-  background: var(--accent-soft);
   color: var(--accent-text);
 }
 
-.select-option[data-active="true"] {
-  background: var(--surface-hover);
-  outline: 1px solid var(--accent-line);
-  outline-offset: -1px;
+.select-option[aria-selected="true"][data-active="true"] {
+  background: var(--accent-soft);
 }
 
 .select-option[aria-disabled="true"] {
@@ -299,7 +280,7 @@
   color: var(--ink);
   font-size: 11px;
   line-height: 1.45;
-  box-shadow: var(--dialog-shadow);
+  box-shadow: var(--popover-shadow);
 }
 
 .font-fallback-popover {
@@ -391,6 +372,7 @@
 }
 
 .file-row {
+  --row-bg: var(--island);
   border: 1px solid transparent;
   border-radius: var(--radius-card);
   transition:
@@ -399,19 +381,20 @@
 }
 
 .file-row:hover {
-  background: var(--surface-hover);
+  --row-bg: var(--surface-hover);
+  background: var(--row-bg);
 }
 
 .file-row.selected {
-  background: var(--accent-soft);
+  --row-bg: var(--row-selected-bg);
+  background: var(--row-bg);
   border-color: var(--accent-line);
 }
 
-.format-chip {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-chip);
-  background: var(--canvas);
-  color: var(--muted);
+/* Hover action rail on the metadata/status line: keeps the filename full-width with zero reflow */
+.row-action-rail {
+  background: linear-gradient(to right, transparent, var(--row-bg) 16px, var(--row-bg));
+  transition: opacity 120ms ease;
 }
 
 /* Semantic job status chips (consistent radius, never overridden in light mode) */
@@ -494,24 +477,20 @@
   background: var(--line-strong);
 }
 
-/* Restrained frosted floating capsule & notice bar */
+/* Solid crisp preview capsule & notice bar (zero unnecessary glassmorphism blur) */
 .frosted-capsule {
-  background: var(--capsule-bg);
-  backdrop-filter: blur(12px) saturate(1.15);
-  -webkit-backdrop-filter: blur(12px) saturate(1.15);
+  background: var(--island);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
   box-shadow: var(--island-edge);
 }
 
 .notice-bar {
-  background: var(--capsule-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--island);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
   color: var(--ink);
-  box-shadow: var(--dialog-shadow);
+  box-shadow: var(--popover-shadow);
 }
 
 /* Disclosure summary reset */
@@ -598,8 +577,6 @@
 .modal-dialog::backdrop,
 .drawer-dialog::backdrop {
   background: var(--scrim);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 
 /* Standard modern scrollbars + WebKit fallback */
@@ -645,20 +622,5 @@
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .frosted-capsule,
-  .notice-bar {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    background: var(--island);
-  }
-
-  .modal-dialog::backdrop,
-  .drawer-dialog::backdrop {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
 }

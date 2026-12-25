@@ -54,11 +54,11 @@ type QueuePanelProps = {
 };
 
 function FormatIcon({ format }: { format: DocumentFormat }) {
-  if (format === "xlsx") return <FileSpreadsheet size={14} />;
-  if (format === "pptx") return <Presentation size={14} />;
-  if (format === "image") return <FileImage size={14} />;
-  if (format === "markdown") return <FileCode size={14} />;
-  return <FileText size={14} />;
+  if (format === "xlsx") return <FileSpreadsheet size={15} />;
+  if (format === "pptx") return <Presentation size={15} />;
+  if (format === "image") return <FileImage size={15} />;
+  if (format === "markdown") return <FileCode size={15} />;
+  return <FileText size={15} />;
 }
 
 export function QueuePanel({
@@ -175,15 +175,102 @@ export function QueuePanel({
             <span className="text-xs text-muted">{labels.chooseMac}</span>
           </button>
         ) : (
-          <ol role="list" className="m-0 list-none space-y-1 p-0">
+          <ol role="list" className="m-0 list-none space-y-0.5 p-0">
             {visibleItems.map((item, index) => {
               const isSelected = selectedId === item.id;
               const customSummary = summarizeOverrides(item, labels);
               const stateKey = item.preparing ? "preparing" : item.state;
+              const isIdleReady = item.state === "queued" && !item.preparing;
+
+              if (isIdleReady) {
+                return (
+                  <li
+                    className={`file-row group relative px-2 py-1.5 ${
+                      isSelected ? "selected" : ""
+                    }`}
+                    key={item.id}
+                  >
+                    <button
+                      type="button"
+                      className="flex w-full min-w-0 items-start gap-2 text-left"
+                      aria-pressed={isSelected}
+                      onClick={() => onSelect(item.id)}
+                    >
+                      <span
+                        className={`mt-0.5 grid size-5 shrink-0 place-items-center ${
+                          isSelected ? "text-accent-text" : "text-muted"
+                        }`}
+                        aria-hidden="true"
+                      >
+                        <FormatIcon format={item.format} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <strong className="block truncate text-[13px] font-medium text-ink">
+                          {item.name}
+                        </strong>
+                        <span className="mt-0.5 flex h-5 min-w-0 items-center gap-1.5 text-xs tabular-nums text-muted">
+                          <span className="shrink-0">
+                            {item.pages ? labels.pages(item.pages) : labels.pagesUnknown} ·{" "}
+                            {formatBytes(item.sizeBytes)}
+                          </span>
+                          {customSummary && (
+                            <span
+                              className="min-w-0 truncate font-medium text-accent-text"
+                              title={customSummary}
+                            >
+                              · {customSummary}
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                    </button>
+
+                    <div className="row-action-rail pointer-events-none absolute right-1.5 bottom-1 flex items-center gap-0.5 pl-4 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+                      {canReorder && items.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            className="row-action-button inline-grid"
+                            disabled={index === 0}
+                            aria-label={`${labels.moveUp}: ${item.name}`}
+                            title={labels.moveUp}
+                            onClick={() => onMove(item.id, -1)}
+                          >
+                            <ArrowUp size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="row-action-button inline-grid"
+                            disabled={index === visibleItems.length - 1}
+                            aria-label={`${labels.moveDown}: ${item.name}`}
+                            title={labels.moveDown}
+                            onClick={() => onMove(item.id, 1)}
+                          >
+                            <ArrowDown size={12} />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        className="row-action-button danger-hover inline-grid"
+                        disabled={locked}
+                        aria-label={`${labels.remove}: ${item.name}`}
+                        title={labels.removeHint}
+                        onClick={() => onRemove(item.id)}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </li>
+                );
+              }
+
+              const retryable = canRetryJob(item);
+              const hasHoverActions = (canReorder && items.length > 1) || !isActiveJob(item);
 
               return (
                 <li
-                  className={`file-row group px-2 py-2 ${isSelected ? "selected" : ""}`}
+                  className={`file-row group px-2 py-1.5 ${isSelected ? "selected" : ""}`}
                   key={item.id}
                 >
                   <div className="flex items-start gap-2">
@@ -193,12 +280,14 @@ export function QueuePanel({
                       aria-pressed={isSelected}
                       onClick={() => onSelect(item.id)}
                     >
-                      <div
-                        className="format-chip mt-0.5 grid size-7 shrink-0 place-items-center"
+                      <span
+                        className={`mt-0.5 grid size-5 shrink-0 place-items-center ${
+                          isSelected ? "text-accent-text" : "text-muted"
+                        }`}
                         aria-hidden="true"
                       >
                         <FormatIcon format={item.format} />
-                      </div>
+                      </span>
                       <div className="min-w-0 flex-1">
                         <strong className="block truncate text-[13px] font-medium text-ink">
                           {item.name}
@@ -222,7 +311,7 @@ export function QueuePanel({
                     </button>
                   </div>
 
-                  <div className="mt-1.5 flex h-6 items-center justify-between gap-1.5 pl-9">
+                  <div className="relative mt-1.5 flex h-6 items-center justify-between gap-1.5 pl-7">
                     <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
                       <span
                         className={`job-state inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-1.5 py-0.5 text-[11px] font-medium leading-none state-${stateKey}`}
@@ -240,56 +329,63 @@ export function QueuePanel({
                       )}
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-0.5">
-                      {canReorder && items.length > 1 && (
-                        <>
+                    {hasHoverActions && (
+                      <div
+                        className={`row-action-rail pointer-events-none absolute top-0 flex items-center gap-0.5 pl-4 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 ${
+                          retryable ? "right-[26px]" : "right-0"
+                        }`}
+                      >
+                        {canReorder && items.length > 1 && (
+                          <>
+                            <button
+                              type="button"
+                              className="row-action-button inline-grid"
+                              disabled={index === 0}
+                              aria-label={`${labels.moveUp}: ${item.name}`}
+                              title={labels.moveUp}
+                              onClick={() => onMove(item.id, -1)}
+                            >
+                              <ArrowUp size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              className="row-action-button inline-grid"
+                              disabled={index === visibleItems.length - 1}
+                              aria-label={`${labels.moveDown}: ${item.name}`}
+                              title={labels.moveDown}
+                              onClick={() => onMove(item.id, 1)}
+                            >
+                              <ArrowDown size={12} />
+                            </button>
+                          </>
+                        )}
+                        {!isActiveJob(item) && (
                           <button
                             type="button"
-                            className="row-action-button hidden group-hover:inline-grid group-focus-within:inline-grid"
-                            disabled={index === 0}
-                            aria-label={`${labels.moveUp}: ${item.name}`}
-                            title={labels.moveUp}
-                            onClick={() => onMove(item.id, -1)}
+                            className="row-action-button danger-hover inline-grid"
+                            disabled={locked}
+                            aria-label={`${labels.remove}: ${item.name}`}
+                            title={labels.removeHint}
+                            onClick={() => onRemove(item.id)}
                           >
-                            <ArrowUp size={12} />
+                            <Trash2 size={12} />
                           </button>
-                          <button
-                            type="button"
-                            className="row-action-button hidden group-hover:inline-grid group-focus-within:inline-grid"
-                            disabled={index === visibleItems.length - 1}
-                            aria-label={`${labels.moveDown}: ${item.name}`}
-                            title={labels.moveDown}
-                            onClick={() => onMove(item.id, 1)}
-                          >
-                            <ArrowDown size={12} />
-                          </button>
-                        </>
-                      )}
-                      {canRetryJob(item) && (
-                        <button
-                          type="button"
-                          className="row-action-button inline-grid"
-                          disabled={locked}
-                          aria-label={`${labels.retry}: ${item.name}`}
-                          title={labels.retry}
-                          onClick={() => onRetry(item)}
-                        >
-                          <RotateCcw size={12} />
-                        </button>
-                      )}
-                      {!isActiveJob(item) && (
-                        <button
-                          type="button"
-                          className="row-action-button danger-hover hidden group-hover:inline-grid group-focus-within:inline-grid"
-                          disabled={locked}
-                          aria-label={`${labels.remove}: ${item.name}`}
-                          title={labels.removeHint}
-                          onClick={() => onRemove(item.id)}
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      )}
-                    </div>
+                        )}
+                      </div>
+                    )}
+
+                    {retryable && (
+                      <button
+                        type="button"
+                        className="row-action-button relative z-[1] inline-grid"
+                        disabled={locked}
+                        aria-label={`${labels.retry}: ${item.name}`}
+                        title={labels.retry}
+                        onClick={() => onRetry(item)}
+                      >
+                        <RotateCcw size={12} />
+                      </button>
+                    )}
                   </div>
                 </li>
               );

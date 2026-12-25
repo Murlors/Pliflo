@@ -27,6 +27,7 @@
   --accent-soft: rgba(76, 141, 255, 0.15);
   --accent-line: rgba(76, 141, 255, 0.44);
   --accent-text: #7db0ff;
+  --row-selected-bg: #1f2a3e;
 
   --status-ok-fg: #7cd896;
   --status-ok-bg: #15291c;
@@ -40,9 +41,9 @@
   --status-err-bg: #321b1b;
   --status-err-line: rgba(255, 140, 130, 0.28);
 
-  --capsule-bg: rgba(23, 25, 28, 0.86);
   --scrim: rgba(6, 8, 10, 0.54);
   --paper-shadow: 0 22px 48px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.28);
+  --popover-shadow: 0 8px 20px rgba(0, 0, 0, 0.38), 0 1px 4px rgba(0, 0, 0, 0.24);
   --dialog-shadow: 0 24px 56px rgba(0, 0, 0, 0.52);
 
   --scrollbar-thumb: rgba(155, 161, 172, 0.36);
@@ -70,6 +71,7 @@
     --accent-soft: rgba(23, 92, 211, 0.09);
     --accent-line: rgba(23, 92, 211, 0.34);
     --accent-text: #175cd3;
+    --row-selected-bg: #e3eaf6;
 
     --status-ok-fg: #176134;
     --status-ok-bg: #dff2e6;
@@ -83,9 +85,9 @@
     --status-err-bg: #fde4e2;
     --status-err-line: rgba(168, 34, 27, 0.24);
 
-    --capsule-bg: rgba(247, 248, 249, 0.88);
     --scrim: rgba(15, 23, 42, 0.32);
     --paper-shadow: 0 18px 40px rgba(15, 23, 42, 0.13), 0 1px 4px rgba(15, 23, 42, 0.08);
+    --popover-shadow: 0 6px 16px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.08);
     --dialog-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
 
     --scrollbar-thumb: rgba(84, 90, 102, 0.32);
@@ -118,6 +120,7 @@
   --accent-soft: rgba(23, 92, 211, 0.09);
   --accent-line: rgba(23, 92, 211, 0.34);
   --accent-text: #175cd3;
+  --row-selected-bg: #e3eaf6;
 
   --status-ok-fg: #176134;
   --status-ok-bg: #dff2e6;
@@ -131,9 +134,9 @@
   --status-err-bg: #fde4e2;
   --status-err-line: rgba(168, 34, 27, 0.24);
 
-  --capsule-bg: rgba(247, 248, 249, 0.88);
   --scrim: rgba(15, 23, 42, 0.32);
   --paper-shadow: 0 18px 40px rgba(15, 23, 42, 0.13), 0 1px 4px rgba(15, 23, 42, 0.08);
+  --popover-shadow: 0 6px 16px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.08);
   --dialog-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
 
   --scrollbar-thumb: rgba(84, 90, 102, 0.32);
