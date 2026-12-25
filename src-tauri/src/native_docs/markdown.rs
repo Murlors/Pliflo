@@ -1677,7 +1677,8 @@ mod tests {
     fn native_markdown_splits_oversized_table_rows_across_pages() {
         let dir = tempdir().unwrap();
         let md_path = dir.path().join("tall-cell.md");
-        let cell_tokens: Vec<String> = (0..400).map(|i| format!("CELL{i:04}")).collect();
+        // Windows Segoe UI 字宽略窄于 macOS PingFang SC，使用足够多词元确保跨平台稳定溢出到第 2 页。
+        let cell_tokens: Vec<String> = (0..700).map(|i| format!("CELL{i:04}")).collect();
         let md = format!(
             "| Long cell | End |\n| --- | --- |\n| {} | TABLE-END |\n",
             cell_tokens.join(" ")
@@ -1695,7 +1696,7 @@ mod tests {
         let page_nums: Vec<u32> = (1..=res.pages as u32).collect();
         let all_text = pdf.extract_text(&page_nums).unwrap();
         assert!(all_text.contains("CELL0000"));
-        assert!(all_text.contains("CELL0399"));
+        assert!(all_text.contains("CELL0699"));
         assert!(all_text.contains("TABLE-END"));
         let page2 = pdf.extract_text(&[2]).unwrap();
         assert!(
