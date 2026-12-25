@@ -21,7 +21,9 @@ import {
 } from "../src/lib/print";
 import { describeReasons } from "../src/lib/printer-status";
 import { loadInitialLocale, loadStoredBatch } from "../src/lib/storage";
+import { worksheetColumnPages } from "../src/lib/xlsx-fit";
 import type { PrinterCapabilities, QueueItem } from "../src/app/types";
+import type { Worksheet } from "@silurus/ooxml/xlsx";
 
 function document(name = "report.pdf"): QueueItem {
   return createQueueItem({
@@ -294,4 +296,24 @@ void test("document preparation errors map known OOXML error codes into actionab
   );
 
   assert.equal(formatDocumentError(new Error("Disk full"), "a.pdf", COPY.en), "Disk full");
+});
+
+void test("worksheetColumnPages slices oversized columns horizontally instead of throwing", () => {
+  // With fallback MDW = 8, width = 10 -> 80px, width = 200 -> 1600px.
+  const sheet = {
+    defaultColWidth: 10,
+    colWidths: { 2: 200 },
+    rows: [],
+    rowHeights: {},
+    defaultRowHeight: 15,
+  } as unknown as Worksheet;
+
+  const pages = worksheetColumnPages(sheet, 3, 600, 1, false);
+  assert.deepEqual(pages, [
+    { col: 1, cols: 1 },
+    { col: 2, cols: 1, offsetPx: 0, sliceWidthPx: 600 },
+    { col: 2, cols: 1, offsetPx: 600, sliceWidthPx: 600 },
+    { col: 2, cols: 1, offsetPx: 1200, sliceWidthPx: 400 },
+    { col: 3, cols: 1 },
+  ]);
 });

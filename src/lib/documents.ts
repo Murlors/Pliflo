@@ -271,7 +271,12 @@ async function renderXlsx(
 
       const headerW = Math.round(ROW_HEADER_PX * cellScale);
       const headerH = Math.round(COL_HEADER_PX * cellScale);
-      const columnPages =
+      const columnPages: Array<{
+        col: number;
+        cols: number;
+        offsetPx?: number;
+        sliceWidthPx?: number;
+      }> =
         options.xlsxScale === "actual"
           ? worksheetColumnPages(sheet, used.cols, innerWidth, nativeScale, showHeaders)
           : [{ col: 1, cols: used.cols }];
@@ -318,10 +323,12 @@ async function renderXlsx(
         );
         for (const columns of columnPages) {
           signal?.throwIfAborted();
-          const contentWidthPx = Math.min(
-            innerWidth - (showHeaders ? headerW : 0),
-            sumScaledPixels(colPixels, columns.col, columns.cols, cellScale),
-          );
+          const contentWidthPx =
+            columns.sliceWidthPx ??
+            Math.min(
+              innerWidth - (showHeaders ? headerW : 0),
+              sumScaledPixels(colPixels, columns.col, columns.cols, cellScale),
+            );
           const canvas = createRecordedCanvas();
           await workbook.renderViewport(
             canvas,
@@ -339,7 +346,7 @@ async function renderXlsx(
               dpr: 1,
               cellScale,
               freezeRows: effectiveFreezeRows,
-              scrollOffsetX: 0,
+              scrollOffsetX: (columns.offsetPx ?? 0) / cellScale,
               scrollOffsetY: 0,
             },
           );

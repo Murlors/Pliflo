@@ -236,6 +236,7 @@ export const COPY = {
       "Printer capabilities are still unavailable. Refresh the printer before printing.",
     submissionError: (name: string, error: unknown) => `Could not submit ${name}: ${String(error)}`,
     addFilesError: (error: unknown) => `Could not add files: ${String(error)}`,
+    renderOptionsError: (error: unknown) => `Could not update layout: ${String(error)}`,
     errorLegacyUnsupported: (ext: string, modernExt: string) =>
       `This legacy .${ext} uses features outside the supported subset. Re-save as .${modernExt} or export to PDF.`,
     errorUnsupportedContent:
@@ -473,6 +474,7 @@ export const COPY = {
     printerCapabilitiesUnavailable: "暂未读取到打印机能力，请刷新打印机后再打印。",
     submissionError: (name: string, error: unknown) => `无法提交 ${name}：${String(error)}`,
     addFilesError: (error: unknown) => `无法添加文件：${String(error)}`,
+    renderOptionsError: (error: unknown) => `无法更新排版设置：${String(error)}`,
     errorLegacyUnsupported: (ext: string, modernExt: string) =>
       `旧版 .${ext} 包含暂不支持的排版特性，建议另存为 .${modernExt} 或导出 PDF 后导入。`,
     errorUnsupportedContent: "文档包含暂不支持的排版特性，建议先导出为 PDF 后再导入。",

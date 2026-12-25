@@ -20,5 +20,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "scripts/desktop-build*.ts", "scripts/windows-*.ts"]
+  "include": ["vite.config.ts", "scripts/desktop-build*.ts", "scripts/windows-*.ts", "tests"]
 }

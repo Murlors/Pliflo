@@ -203,7 +203,7 @@ export function useDocumentQueue({
               candidate.id === item.id ? { ...candidate, preparing: false } : candidate,
             ),
           );
-          onNotice(copy.addFilesError(error));
+          onNotice(copy.renderOptionsError(formatDocumentError(error, item.name, copy)));
           return;
         }
         setItems((current) =>

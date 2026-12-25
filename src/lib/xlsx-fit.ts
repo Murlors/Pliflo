@@ -125,32 +125,57 @@ function worksheetRenderHeight(
   return total;
 }
 
-/** 按完整列拆分为 1-based 视口列段，使用与渲染器一致的像素取整。 */
+export type WorksheetColumnPage = {
+  col: number;
+  cols: number;
+  /** 100% 模式下单列宽超过整页可打印宽时的水平切片偏移（缩放后画布像素）。 */
+  offsetPx?: number;
+  /** 当前切片在页内的实际内容宽度（缩放后画布像素，不含行号表头）。 */
+  sliceWidthPx?: number;
+};
+
+/** 按完整列拆分为 1-based 视口列段；若单列本身超出页宽，则按页宽水平切分续打（对齐 Excel 100% 打印）。 */
 export function worksheetColumnPages(
   sheet: Worksheet,
   columns: number,
   available: number,
   scale = 1,
   includeRowHeader = false,
-): Array<{ col: number; cols: number }> {
+): WorksheetColumnPage[] {
   const pixels = columnBasePixels(sheet, columns);
   const headerPx = includeRowHeader ? Math.round(ROW_HEADER_PX * scale) : 0;
-  const pages: Array<{ col: number; cols: number }> = [];
+  const budget = Math.max(1, available - headerPx);
+  const pages: WorksheetColumnPage[] = [];
   let start = 0;
-  let width = headerPx;
+  let width = 0;
   for (let index = 0; index < columns; index += 1) {
     const size = Math.round(pixels[index] * scale);
-    if (size + headerPx > available) {
-      throw new Error("Worksheet column exceeds printable page width");
+    if (size > budget) {
+      if (index > start) {
+        pages.push({ col: start + 1, cols: index - start });
+      }
+      for (let offsetPx = 0; offsetPx < size; offsetPx += budget) {
+        pages.push({
+          col: index + 1,
+          cols: 1,
+          offsetPx,
+          sliceWidthPx: Math.min(budget, size - offsetPx),
+        });
+      }
+      start = index + 1;
+      width = 0;
+      continue;
     }
-    if (width + size > available && index > start) {
+    if (width + size > budget && index > start) {
       pages.push({ col: start + 1, cols: index - start });
       start = index;
-      width = headerPx;
+      width = 0;
     }
     width += size;
   }
-  pages.push({ col: start + 1, cols: columns - start });
+  if (start < columns) {
+    pages.push({ col: start + 1, cols: columns - start });
+  }
   return pages;
 }
 
