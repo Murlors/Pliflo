@@ -67,6 +67,51 @@ fn configure_platform_fallbacks(collection: &mut Collection) {
             GenericFamily::Monospace,
             &["Menlo", "SF Mono", "PingFang SC"],
         );
+        append_if_present(
+            collection,
+            GenericFamily::FangSong,
+            &["STFangsong", "Songti SC", "STSong"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::Cursive,
+            &["Kaiti SC", "STKaiti", "Apple Chancery"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::Fantasy,
+            &["Songti SC", "Papyrus"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::SystemUi,
+            &["PingFang SC", "Hiragino Sans GB", "Helvetica Neue"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::UiSansSerif,
+            &["PingFang SC", "Hiragino Sans GB", "Helvetica Neue"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::UiSerif,
+            &["New York", "Songti SC", "STSong", "Georgia"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::UiMonospace,
+            &["SF Mono", "Menlo", "PingFang SC"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::UiRounded,
+            &["SF Pro Rounded", "PingFang SC", "Helvetica Neue"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::Math,
+            &["STIX Two Math", "Cambria Math", "Apple Symbols"],
+        );
         append_if_present(collection, GenericFamily::Emoji, &["Apple Color Emoji"]);
     }
     #[cfg(target_os = "windows")]
@@ -85,6 +130,51 @@ fn configure_platform_fallbacks(collection: &mut Collection) {
             collection,
             GenericFamily::Monospace,
             &["Consolas", "Microsoft YaHei"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::FangSong,
+            &["FangSong", "STFangsong", "SimSun"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::Cursive,
+            &["KaiTi", "STKaiti", "Comic Sans MS"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::Fantasy,
+            &["Impact", "SimHei", "Microsoft YaHei"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::SystemUi,
+            &["Segoe UI", "Microsoft YaHei"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::UiSansSerif,
+            &["Segoe UI", "Microsoft YaHei"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::UiSerif,
+            &["Georgia", "Times New Roman", "SimSun"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::UiMonospace,
+            &["Consolas", "Microsoft YaHei"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::UiRounded,
+            &["Segoe UI", "Microsoft YaHei"],
+        );
+        append_if_present(
+            collection,
+            GenericFamily::Math,
+            &["Cambria Math", "Segoe UI Symbol"],
         );
         append_if_present(collection, GenericFamily::Emoji, &["Segoe UI Emoji"]);
     }

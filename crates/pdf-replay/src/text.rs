@@ -163,6 +163,132 @@ fn is_symbol_or_emoji_font(name: &str) -> bool {
         || lower.contains("dingbat")
 }
 
+/// 跨平台 Office / 公文常见字体的同风格等效候选表（仅在原字体未安装时按序补充，绝不抢占本机已安装原字）。
+fn equivalent_font_candidates(normalized_key: &str) -> &'static [&'static str] {
+    match normalized_key {
+        // 中文宋体 / 明体（简体优先；若本机安装了原版 SimSun 则优先命中）
+        "simsun"
+        | "宋体"
+        | "nsimsun"
+        | "新宋体"
+        | "simsunextb"
+        | "simsunextg"
+        | "stsong"
+        | "songtisc"
+        | "华文宋体"
+        | "宋体sc"
+        | "fzxbsjw"
+        | "方正小标宋简体"
+        | "方正书宋简体" => &["SimSun", "NSimSun", "Songti SC", "STSong"],
+        // 中文繁体明体
+        "mingliu" | "pmingliu" | "細明體" | "新細明體" | "细明体" | "新细明体" | "songtitc" => {
+            &["PMingLiU", "MingLiU", "Songti TC", "Songti SC", "SimSun"]
+        }
+        // 中文仿宋（GB/T 9704 公文正文）
+        "fangsong" | "仿宋" | "fangsonggb2312" | "仿宋gb2312" | "stfangsong" | "华文仿宋"
+        | "fzfsjw" | "方正仿宋简体" => &["FangSong", "STFangsong", "Songti SC", "SimSun"],
+        // 中文楷体（简体）
+        "kaiti" | "楷体" | "kaitigb2312" | "楷体gb2312" | "stkaiti" | "华文楷体" | "kaitisc"
+        | "fzktjw" | "方正楷体简体" => {
+            &["KaiTi", "Kaiti SC", "STKaiti", "Songti SC", "SimSun"]
+        }
+        // 中文繁体标楷体
+        "dfkaisb" | "标楷体" | "標楷體" | "kaititc" => {
+            &["DFKai-SB", "Kaiti TC", "Kaiti SC", "STKaiti", "KaiTi"]
+        }
+        // 中文传统黑体
+        "simhei" | "黑体" | "stheiti" | "华文黑体" | "heitisc" | "fzhtjw" | "方正黑体简体" => {
+            &[
+                "SimHei",
+                "Heiti SC",
+                "STHeiti",
+                "PingFang SC",
+                "Microsoft YaHei",
+            ]
+        }
+        // 中文现代无衬线（简体）
+        "microsoftyahei"
+        | "微软雅黑"
+        | "microsoftyaheiui"
+        | "dengxian"
+        | "等线"
+        | "dengxianlight"
+        | "pingfangsc"
+        | "苹方简"
+        | "hiraginosansgb"
+        | "冬青黑体简体中文"
+        | "notosanssc"
+        | "notosanscjksc"
+        | "sourcehansanssc"
+        | "思源黑体" => &[
+            "Microsoft YaHei",
+            "DengXian",
+            "PingFang SC",
+            "Hiragino Sans GB",
+            "Heiti SC",
+            "SimHei",
+        ],
+        // 中文现代无衬线（繁体）
+        "microsoftjhenghei"
+        | "微软正黑体"
+        | "微軟正黑體"
+        | "microsoftjhengheiui"
+        | "pingfangtc"
+        | "苹方繁"
+        | "蘋方繁"
+        | "notosanstc"
+        | "notosanscjktc" => &[
+            "Microsoft JhengHei",
+            "PingFang TC",
+            "Heiti TC",
+            "PingFang SC",
+            "Microsoft YaHei",
+        ],
+        // 日文黑体 / 明朝
+        "yugothic"
+        | "yugothicui"
+        | "游ゴシック"
+        | "meiryo"
+        | "meiryoui"
+        | "メイリオ"
+        | "mspgothic"
+        | "msgothic"
+        | "ｍｓｐゴシック"
+        | "ｍｓゴシック"
+        | "hiraginosans"
+        | "hiraginokakugothicpron" => &[
+            "Yu Gothic",
+            "Meiryo",
+            "MS PGothic",
+            "Hiragino Sans",
+            "Hiragino Kaku Gothic ProN",
+        ],
+        "yumincho" | "游明朝" | "mspmincho" | "msmincho" | "ｍｓｐ明朝" | "ｍｓ明朝"
+        | "hiraginominchopron" => &[
+            "Yu Mincho",
+            "MS PMincho",
+            "Hiragino Mincho ProN",
+            "Songti SC",
+        ],
+        // 韩文常见 Office 字体
+        "malgungothic" | "맑은고딕" | "gulim" | "굴림" | "dotum" | "돋움" | "applesdgothicneo" => {
+            &["Malgun Gothic", "Apple SD Gothic Neo", "Gulim"]
+        }
+        "batang" | "바탕" | "applemyungjo" => &["Batang", "AppleMyungjo", "Songti SC"],
+        // 拉丁 Office 常见无衬线 / 衬线 / 等宽
+        "calibri" | "calibrilight" | "aptos" | "aptosdisplay" | "aptosnarrow" | "segoeui"
+        | "segoeuivariable" | "helveticaneue" | "helvetica" | "sfpro" | "sfprotext"
+        | "sfprodisplay" => &["Calibri", "Carlito", "Helvetica Neue", "Segoe UI", "Arial"],
+        "cambria" | "constantia" | "sitkatext" | "newyork" => {
+            &["Cambria", "Caladea", "Georgia", "Times New Roman"]
+        }
+        "consolas" | "cascadiacode" | "cascadiamono" | "menlo" | "sfmono" => {
+            &["Consolas", "Menlo", "SF Mono", "Courier New"]
+        }
+        _ => &[],
+    }
+}
+
 pub(crate) struct TextRenderer<'a> {
     pub aliases: &'a BTreeMap<String, String>,
     pub diagnostics: bool,
@@ -245,6 +371,49 @@ impl TextRenderer<'_> {
         out
     }
 
+    /// 在原字体未命中本机或内嵌库时，紧随其后追加同风格已安装等效字体，避免直接塌缩到默认无衬线。
+    fn resolve_family_css(&mut self, parsed: &ParsedFont) -> String {
+        let mut expanded = Vec::with_capacity(parsed.families.len() + 4);
+        let mut changed = false;
+        for family in &parsed.families {
+            if family.generic {
+                expanded.push(family.name.clone());
+                continue;
+            }
+            expanded.push(format!("\"{}\"", family.name));
+            if family.name.starts_with("__ooxml_") || family.name.starts_with('.') {
+                continue;
+            }
+            if self
+                .engine
+                .font_cx
+                .collection
+                .family_id(&family.name)
+                .is_some()
+            {
+                continue;
+            }
+            let key = normalize_family_key(&family.name);
+            for candidate in equivalent_font_candidates(&key) {
+                if self
+                    .engine
+                    .font_cx
+                    .collection
+                    .family_id(candidate)
+                    .is_some()
+                {
+                    expanded.push(format!("\"{candidate}\""));
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            expanded.join(", ")
+        } else {
+            parsed.family_css.clone()
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
@@ -266,7 +435,8 @@ impl TextRenderer<'_> {
         } else {
             None
         };
-        let font_family = FontFamily::from(parsed.family_css.as_str());
+        let resolved_family_css = self.resolve_family_css(&parsed);
+        let font_family = FontFamily::from(resolved_family_css.as_str());
 
         let mut builder =
             self.engine
@@ -477,6 +647,63 @@ mod tests {
                 .missing_primary_family(&explicit_missing.families)
                 .as_deref(),
             Some("Pliflo Missing Sans")
+        );
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn expands_missing_cross_platform_office_fonts_by_style() {
+        let aliases = BTreeMap::new();
+        let mut renderer = TextRenderer {
+            aliases: &aliases,
+            diagnostics: true,
+            seen: BTreeSet::new(),
+            fallback_candidates: BTreeMap::new(),
+            resolved_primaries: BTreeSet::new(),
+            engine: FontEngine::new(),
+        };
+
+        #[cfg(target_os = "macos")]
+        {
+            let song = parse_font("12px \"宋体\", sans-serif", &aliases).unwrap();
+            let resolved_song = renderer.resolve_family_css(&song);
+            assert!(
+                resolved_song.contains("\"Songti SC\"")
+                    || resolved_song.contains("\"STSong\"")
+                    || resolved_song.contains("\"SimSun\""),
+                "unexpected songti resolution: {resolved_song}"
+            );
+
+            let fangsong = parse_font("12px \"仿宋_GB2312\", sans-serif", &aliases).unwrap();
+            let resolved_fs = renderer.resolve_family_css(&fangsong);
+            assert!(
+                resolved_fs.contains("\"STFangsong\"") || resolved_fs.contains("\"Songti SC\""),
+                "unexpected fangsong resolution: {resolved_fs}"
+            );
+
+            let kaiti = parse_font("12px \"楷体\", sans-serif", &aliases).unwrap();
+            let resolved_kaiti = renderer.resolve_family_css(&kaiti);
+            assert!(
+                resolved_kaiti.contains("\"Kaiti SC\"") || resolved_kaiti.contains("\"STKaiti\""),
+                "unexpected kaiti resolution: {resolved_kaiti}"
+            );
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            let pingfang = parse_font("12px \"PingFang SC\", sans-serif", &aliases).unwrap();
+            let resolved_pf = renderer.resolve_family_css(&pingfang);
+            assert!(
+                resolved_pf.contains("\"Microsoft YaHei\""),
+                "unexpected pingfang resolution: {resolved_pf}"
+            );
+        }
+
+        // 本机已安装的字体不被改写。
+        let installed = parse_font("12px \"Arial\", sans-serif", &aliases).unwrap();
+        assert_eq!(
+            renderer.resolve_family_css(&installed),
+            installed.family_css
         );
     }
 }
