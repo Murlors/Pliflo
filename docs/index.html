@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pliflo — 本地批量打印工具 | 混排文档一次落纸</title>
+    <meta
+      name="description"
+      content="Pliflo 是一款纯本地桌面批量打印工具，支持 PDF、Word、PPT、Excel、Markdown 与图片混排导入、单份独立覆写参数、真实追踪系统打印队列，文件绝不上传云端。"
+    />
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+    <link
+      rel="preload"
+      as="image"
+      href="assets/plates/hero-flow-plate.webp"
+      fetchpriority="high"
+      type="image/webp"
+    />
+    <link
+      rel="preload"
+      href="assets/fonts/noto-sans-sc-900.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body id="top">
+    <a href="#main-content" class="skip-link" data-i18n="skipToContent">跳到正文</a>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <a href="#top" class="brand" aria-label="Pliflo">
+          <svg
+            class="brand-mark"
+            width="38"
+            height="36"
+            viewBox="0 0 40 38"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M20 4L35 11.5L20 19L5 11.5L20 4Z"
+              fill="#fffdf6"
+              stroke="#111111"
+              stroke-width="2.2"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M5 18.5L20 26L35 18.5"
+              stroke="#111111"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M5 25.5L20 33L35 25.5"
+              stroke="#111111"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span class="brand-wordmark">Pliflo</span>
+        </a>
+
+        <nav class="primary-nav" aria-label="主导航" data-i18n-aria="primaryNavAria">
+          <ul class="nav-list">
+            <li><a href="#format-ledger" data-i18n="navFormats">格式边界</a></li>
+            <li><a href="#workflow" data-i18n="navWorkflow">批量体验</a></li>
+            <li><a href="#downloads" data-i18n="navDownloads">下载安装</a></li>
+            <li>
+              <a href="https://github.com/Murlors/Pliflo" target="_blank" rel="noopener noreferrer"
+                >GitHub</a
+              >
+            </li>
+          </ul>
+          <button type="button" id="lang-toggle" class="lang-switch" aria-label="切换到英文">
+            <span class="lang-zh">中文</span>
+            <span aria-hidden="true">/</span>
+            <span class="lang-en">EN</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main-content" tabindex="-1">
+      <section id="story" class="hero-spread" aria-labelledby="hero-heading">
+        <div class="hero-upper">
+          <div class="hero-left">
+            <figure class="chaos-figure">
+              <img
+                src="assets/plates/popup-chaos-plate.webp"
+                width="952"
+                height="726"
+                alt="一叠杂乱的 Word、Excel、PDF 与 PPT 打印弹窗被粉色马克笔大叉划掉"
+                data-i18n-alt="chaosPlateAlt"
+                decoding="async"
+                draggable="false"
+              />
+            </figure>
+
+            <h1 id="hero-heading" class="hero-headline">
+              <span data-i18n="heroTitleLead">别再一个个打开软件</span
+              ><span class="hl-underline-pink" data-i18n="heroTitleAccent">打印了！</span>
+            </h1>
+
+            <p class="hero-copy" data-i18n="heroBody">
+              把杂乱文档一把拖进 Pliflo，单份微调双面与纸盒，本地直接送进打印机。
+            </p>
+
+            <div class="hero-action-wrap">
+              <a
+                id="primary-download"
+                class="cta-download"
+                href="https://github.com/Murlors/Pliflo/releases/latest"
+              >
+                <span id="primary-download-label" data-i18n="ctaMacArm">下载 macOS 版</span>
+                <span class="cta-arrow" aria-hidden="true">→</span>
+              </a>
+              <p class="hero-subnote">
+                <a href="#downloads" class="subnote-link" data-i18n="heroSubnote"
+                  >Apple 芯片 / Intel / Windows 11 预览 · 纯本地零上传</a
+                >
+              </p>
+            </div>
+          </div>
+
+          <div class="hero-right">
+            <div class="flow-stage">
+              <img
+                class="flow-plate"
+                src="assets/plates/hero-flow-plate.webp"
+                width="1344"
+                height="622"
+                fetchpriority="high"
+                decoding="async"
+                draggable="false"
+                alt="手绘青色荧光轨迹将 DOCX、XLSX、PPTX、PDF 与 Markdown 文档卷入 Pliflo 打印整理机，输出三叠标明双面、适应页宽与灰度状态的整齐纸张"
+                data-i18n-alt="flowPlateAlt"
+              />
+              <ul class="flow-tags" aria-label="打印批次示例状态" data-i18n-aria="flowTagsAria">
+                <li class="status-flag status-flag--yellow status-flag--top" data-i18n="flowTag1">
+                  #1 双面 2 份 · 已完成
+                </li>
+                <li class="status-flag status-flag--pink status-flag--mid" data-i18n="flowTag2">
+                  #2 横向适应页宽 · 打印中
+                </li>
+                <li class="status-flag status-flag--yellow status-flag--bot" data-i18n="flowTag3">
+                  #3 灰度单面 · 已提交
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <hr class="tear-rule" aria-hidden="true" />
+
+        <div class="lower-boards">
+          <article
+            id="formats"
+            class="zine-board zine-board--formats"
+            aria-labelledby="formats-board-heading"
+          >
+            <h2 id="formats-board-heading" class="board-pill-title" data-i18n="formatsBoardTitle">
+              全格式本地直出（附诚实边界）
+            </h2>
+            <div
+              class="format-chips"
+              role="group"
+              aria-label="查看支持格式详情"
+              data-i18n-aria="formatsTabAria"
+            >
+              <button
+                type="button"
+                class="format-chip chip--teal is-active"
+                aria-pressed="true"
+                data-format="pdf"
+              >
+                PDF
+              </button>
+              <button
+                type="button"
+                class="format-chip chip--yellow"
+                aria-pressed="false"
+                data-format="docx"
+              >
+                DOCX/DOC
+              </button>
+              <button
+                type="button"
+                class="format-chip chip--pink"
+                aria-pressed="false"
+                data-format="pptx"
+              >
+                PPTX/PPT
+              </button>
+              <button
+                type="button"
+                class="format-chip chip--teal"
+                aria-pressed="false"
+                data-format="xlsx"
+              >
+                XLSX/XLS
+              </button>
+              <button
+                type="button"
+                class="format-chip chip--yellow"
+                aria-pressed="false"
+                data-format="markdown"
+              >
+                Markdown
+              </button>
+              <button
+                type="button"
+                class="format-chip chip--pink"
+                aria-pressed="false"
+                data-format="images"
+              >
+                Images
+              </button>
+            </div>
+            <p class="board-footnote" data-i18n="formatsBoardNote">
+              不依赖云端，Windows 目前为预览版
+            </p>
+          </article>
+
+          <article
+            id="install"
+            class="zine-board zine-board--install"
+            aria-labelledby="install-board-heading"
+          >
+            <h2 id="install-board-heading" class="board-pill-title" data-i18n="installBoardTitle">
+              macOS 首次打开两步走
+            </h2>
+            <div class="gatekeeper-flow">
+              <div class="gatekeeper-step1">
+                <div
+                  class="mini-alert"
+                  aria-label="macOS 首次打开拦截弹窗示意"
+                  data-i18n-aria="miniAlertAria"
+                >
+                  <div class="mini-alert-bar" aria-hidden="true">
+                    <span class="mini-dot"></span>
+                    <span class="mini-dot"></span>
+                    <span class="mini-dot"></span>
+                  </div>
+                  <div class="mini-alert-body">
+                    <svg
+                      class="mini-warn-icon"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M10 2.5L18 16.5H2L10 2.5Z"
+                        fill="#f7e65e"
+                        stroke="#111111"
+                        stroke-width="1.8"
+                        stroke-linejoin="round"
+                      />
+                      <path
+                        d="M10 8V11.5M10 14H10.01"
+                        stroke="#111111"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                    <span class="mini-alert-msg" data-i18n="miniAlertMsg">无法打开“Pliflo”</span>
+                  </div>
+                  <div class="mini-alert-actions">
+                    <span class="mini-btn mini-btn--done" data-i18n="miniBtnDone">完成</span>
+                    <span class="mini-btn mini-btn--trash" data-i18n="miniBtnTrash"
+                      >移到废纸篓</span
+                    >
+                  </div>
+                </div>
+                <div class="step1-callout">
+                  <svg
+                    class="callout-curve"
+                    width="18"
+                    height="20"
+                    viewBox="0 0 18 20"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M16 18C9 17 5 12 6 3M2.5 6.5L6 2.5L9.5 6.5"
+                      stroke="#111111"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  <span data-i18n="step1Callout">先点完成</span>
+                </div>
+              </div>
+
+              <svg
+                class="step-mid-arrow"
+                width="32"
+                height="20"
+                viewBox="0 0 32 20"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2 10H29M22 4L29.5 10L22 16"
+                  stroke="#111111"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+
+              <a href="#install-guide" class="gatekeeper-step2">
+                <span data-i18n="step2Line1">系统设置 →</span>
+                <span data-i18n="step2Line2">隐私与安全性</span>
+                <span class="step2-highlight" data-i18n="step2Line3">→ 点「仍要打开」</span>
+              </a>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section id="format-ledger" class="zine-section" aria-labelledby="format-ledger-heading">
+        <div class="section-head">
+          <h2 id="format-ledger-heading" data-i18n="ledgerHeading">
+            每种格式怎么在本地处理，边界也说清楚
+          </h2>
+          <p class="section-desc" data-i18n="ledgerDesc">
+            点击上方或下方任意格式标签，查看真实的本地转换链路与不夸大的适用边界。
+          </p>
+        </div>
+
+        <div class="ledger-shell">
+          <div
+            class="ledger-tabs"
+            role="tablist"
+            aria-label="格式切换"
+            data-i18n-aria="formatsTabAria"
+          >
+            <button
+              type="button"
+              id="tab-pdf"
+              class="ledger-tab"
+              role="tab"
+              aria-selected="true"
+              tabindex="0"
+              data-format="pdf"
+            >
+              PDF
+            </button>
+            <button
+              type="button"
+              id="tab-docx"
+              class="ledger-tab"
+              role="tab"
+              aria-selected="false"
+              tabindex="-1"
+              data-format="docx"
+            >
+              DOCX / DOC
+            </button>
+            <button
+              type="button"
+              id="tab-pptx"
+              class="ledger-tab"
+              role="tab"
+              aria-selected="false"
+              tabindex="-1"
+              data-format="pptx"
+            >
+              PPTX / PPT
+            </button>
+            <button
+              type="button"
+              id="tab-xlsx"
+              class="ledger-tab"
+              role="tab"
+              aria-selected="false"
+              tabindex="-1"
+              data-format="xlsx"
+            >
+              XLSX / XLS
+            </button>
+            <button
+              type="button"
+              id="tab-markdown"
+              class="ledger-tab"
+              role="tab"
+              aria-selected="false"
+              tabindex="-1"
+              data-format="markdown"
+            >
+              Markdown
+            </button>
+            <button
+              type="button"
+              id="tab-images"
+              class="ledger-tab"
+              role="tab"
+              aria-selected="false"
+              tabindex="-1"
+              data-format="images"
+            >
+              PNG / JPG / WebP
+            </button>
+          </div>
+
+          <div
+            id="format-panel"
+            class="ledger-panel"
+            role="tabpanel"
+            aria-labelledby="tab-pdf"
+            tabindex="0"
+            aria-live="polite"
+          >
+            <div class="ledger-col">
+              <h3 id="format-panel-title">PDF · 原文件直出</h3>
+              <p id="format-panel-pipeline">
+                直接使用原始 PDF 作为可打印文件，macOS 通过 CoreGraphics 快速读取页数（其余平台使用
+                lopdf），不重新编码也不上传云端。
+              </p>
+            </div>
+            <div class="ledger-col ledger-col--boundary">
+              <h3 data-i18n="boundaryLabel">诚实边界</h3>
+              <p id="format-panel-boundary">
+                加密或损坏的 PDF
+                会明确标为失败文档并保留原因，不会中断同一批次里其余文档的准备与打印。
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="workflow" class="zine-section" aria-labelledby="workflow-heading">
+        <div class="section-head">
+          <h2 id="workflow-heading" data-i18n="workflowHeading">整批一套默认，单份随时单独改</h2>
+          <p class="section-desc" data-i18n="workflowDesc">
+            改批量默认值不会悄悄覆盖你为某个文件单独定好的参数；每份文档作为独立系统任务提交，排队、打印中、已完成、取消与失败分开如实显示。
+          </p>
+        </div>
+
+        <div
+          class="playground"
+          aria-label="批量打印与单份覆写交互演示"
+          data-i18n-aria="playgroundAria"
+        >
+          <div class="playground-queue">
+            <div class="playground-col-title" data-i18n="pgQueueTitle">演示批次（点文档切换）</div>
+            <ul id="pg-doc-list" class="pg-doc-list"></ul>
+          </div>
+
+          <div class="playground-sheet">
+            <div class="playground-col-title" data-i18n="pgPreviewTitle">纸面排版示意</div>
+            <div class="sheet-stage">
+              <div id="pg-paper" class="pg-paper" data-orientation="portrait" data-color="color">
+                <div class="pg-paper-head">
+                  <span id="pg-paper-name">年度报告.docx</span>
+                  <span id="pg-paper-meta">18 页</span>
+                </div>
+                <div class="pg-paper-lines" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span>
+                </div>
+                <div id="pg-paper-footer" class="pg-paper-footer">双面长边 · 2 份 · 彩色</div>
+              </div>
+            </div>
+            <p id="pg-sheet-summary" class="pg-sheet-summary">
+              预计用纸 18 张（双面 36 面）· 当前文件已独立覆写 1 项
+            </p>
+          </div>
+
+          <div class="playground-controls">
+            <div class="playground-col-title" data-i18n="pgControlsTitle">参数作用范围</div>
+            <div
+              class="scope-segment"
+              role="group"
+              aria-label="设置范围"
+              data-i18n-aria="scopeAria"
+            >
+              <button
+                type="button"
+                id="scope-batch"
+                class="scope-btn"
+                aria-pressed="false"
+                data-i18n="scopeBatch"
+              >
+                整批默认
+              </button>
+              <button
+                type="button"
+                id="scope-file"
+                class="scope-btn is-active"
+                aria-pressed="true"
+                data-i18n="scopeFile"
+              >
+                仅当前文件
+              </button>
+            </div>
+
+            <div class="control-row">
+              <span class="control-label" data-i18n="ctrlCopies">份数</span>
+              <div class="stepper">
+                <button
+                  type="button"
+                  id="copies-dec"
+                  class="step-btn"
+                  aria-label="减少份数"
+                  data-i18n-aria="decCopies"
+                >
+                  −
+                </button>
+                <output id="copies-val" class="step-val">2</output>
+                <button
+                  type="button"
+                  id="copies-inc"
+                  class="step-btn"
+                  aria-label="增加份数"
+                  data-i18n-aria="incCopies"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <span class="control-label" data-i18n="ctrlOrientation">方向</span>
+              <div
+                class="inline-segment"
+                role="group"
+                aria-label="纸张方向"
+                data-i18n-aria="ctrlOrientation"
+              >
+                <button
+                  type="button"
+                  id="orient-portrait"
+                  class="seg-opt is-active"
+                  aria-pressed="true"
+                  data-i18n="orientPortrait"
+                >
+                  纵向
+                </button>
+                <button
+                  type="button"
+                  id="orient-landscape"
+                  class="seg-opt"
+                  aria-pressed="false"
+                  data-i18n="orientLandscape"
+                >
+                  横向
+                </button>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <span class="control-label" data-i18n="ctrlDuplex">单双面</span>
+              <div
+                class="inline-segment"
+                role="group"
+                aria-label="单双面"
+                data-i18n-aria="ctrlDuplex"
+              >
+                <button
+                  type="button"
+                  id="duplex-single"
+                  class="seg-opt"
+                  aria-pressed="false"
+                  data-i18n="duplexSingle"
+                >
+                  单面
+                </button>
+                <button
+                  type="button"
+                  id="duplex-long"
+                  class="seg-opt is-active"
+                  aria-pressed="true"
+                  data-i18n="duplexLong"
+                >
+                  双面长边
+                </button>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <span class="control-label" data-i18n="ctrlColor">色彩</span>
+              <div
+                class="inline-segment"
+                role="group"
+                aria-label="色彩模式"
+                data-i18n-aria="ctrlColor"
+              >
+                <button
+                  type="button"
+                  id="color-color"
+                  class="seg-opt is-active"
+                  aria-pressed="true"
+                  data-i18n="colorColor"
+                >
+                  彩色
+                </button>
+                <button
+                  type="button"
+                  id="color-gray"
+                  class="seg-opt"
+                  aria-pressed="false"
+                  data-i18n="colorGray"
+                >
+                  灰度
+                </button>
+              </div>
+            </div>
+
+            <div class="control-footer">
+              <button
+                type="button"
+                id="reset-override"
+                class="text-action"
+                data-i18n="resetOverride"
+              >
+                恢复跟随整批
+              </button>
+              <span class="demo-tag" data-i18n="demoNote">演示样本 · 不触发真实打印</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="downloads" class="zine-section" aria-labelledby="downloads-heading">
+        <div class="section-head">
+          <h2 id="downloads-heading">
+            <span data-i18n="downloadsHeading">下载最新版本</span>
+            <span id="release-version-badge" class="version-pill" hidden></span>
+          </h2>
+          <p class="section-desc" data-i18n="downloadsDesc">
+            macOS 自 v2.0.0 起纯 Rust 零外部动态库，最低 macOS 11.0。Windows 11 x64
+            目前提供实验预览版。
+          </p>
+        </div>
+
+        <div class="download-ledger">
+          <div class="dl-row dl-row--recommended">
+            <div class="dl-info">
+              <strong data-i18n="dlMacArmTitle">macOS · Apple Silicon（M1 / M2 / M3 / M4）</strong>
+              <span data-release-meta="macArm" data-i18n="dlMacArmMeta"
+                >aarch64.dmg · 正式支持 · 零外部动态库</span
+              >
+            </div>
+            <a
+              class="dl-link dl-link--primary"
+              data-release-asset="macArm"
+              href="https://github.com/Murlors/Pliflo/releases/latest"
+              data-i18n="dlBtn"
+              >下载 DMG</a
+            >
+          </div>
+
+          <div class="dl-row">
+            <div class="dl-info">
+              <strong data-i18n="dlMacIntelTitle">macOS · Intel 芯片</strong>
+              <span data-release-meta="macIntel" data-i18n="dlMacIntelMeta"
+                >x64.dmg · 正式支持 · 零外部动态库</span
+              >
+            </div>
+            <a
+              class="dl-link"
+              data-release-asset="macIntel"
+              href="https://github.com/Murlors/Pliflo/releases/latest"
+              data-i18n="dlBtn"
+              >下载 DMG</a
+            >
+          </div>
+
+          <div class="dl-row">
+            <div class="dl-info">
+              <strong data-i18n="dlWinSetupTitle">Windows 11 x64 · 安装版（实验预览）</strong>
+              <span data-release-meta="winSetup" data-i18n="dlWinSetupMeta"
+                >x64-setup.exe · 未签名 · 缺失时自动下载 WebView2</span
+              >
+            </div>
+            <a
+              class="dl-link"
+              data-release-asset="winSetup"
+              href="https://github.com/Murlors/Pliflo/releases/latest"
+              data-i18n="dlBtnExe"
+              >下载 EXE</a
+            >
+          </div>
+
+          <div class="dl-row">
+            <div class="dl-info">
+              <strong data-i18n="dlWinPortTitle">Windows 11 x64 · 免安装便携版（实验预览）</strong>
+              <span data-release-meta="winPortable" data-i18n="dlWinPortMeta"
+                >x64-portable.exe · 需已装 WebView2 · 物理打印机待验证</span
+              >
+            </div>
+            <a
+              class="dl-link"
+              data-release-asset="winPortable"
+              href="https://github.com/Murlors/Pliflo/releases/latest"
+              data-i18n="dlBtnExe"
+              >下载 EXE</a
+            >
+          </div>
+        </div>
+
+        <p class="checksum-line">
+          <a
+            id="checksum-link"
+            href="https://github.com/Murlors/Pliflo/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="checksumLink"
+            >查看 SHA256SUMS.txt 校验文件</a
+          >
+          <span aria-hidden="true">·</span>
+          <a
+            href="https://github.com/Murlors/Pliflo/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="allReleasesLink"
+            >全部 GitHub Releases</a
+          >
+        </p>
+
+        <div id="install-guide" class="install-detail-box">
+          <h3 data-i18n="installDetailHeading">macOS 首次打开提示「Apple 无法验证」怎么处理？</h3>
+          <p data-i18n="installDetailIntro">
+            Pliflo 开源发布包使用临时签名、未经 Apple 付费公证，仅首次启动时系统会拦截。先把
+            Pliflo.app 拖进「应用程序（Applications）」，再按下面两步做即可：
+          </p>
+          <ol class="install-steps-list">
+            <li data-i18n="installStepOne">
+              双击打开弹出「未打开“Pliflo.app”」时，点击「完成」（不要点「移到废纸篓」）。
+            </li>
+            <li data-i18n="installStepTwo">
+              打开「系统设置 →
+              隐私与安全性」，滑到底部「安全性」区域，点击「仍要打开」并验证密码或触控 ID。
+            </li>
+          </ol>
+
+          <details class="terminal-details">
+            <summary data-i18n="terminalSummary">
+              或者用一行终端命令解除隔离标记（同样仅首次需要）
+            </summary>
+            <div class="terminal-body">
+              <pre
+                role="region"
+                aria-label="macOS 终端命令"
+                tabindex="0"
+              ><code id="quarantine-cmd">xattr -dr com.apple.quarantine /Applications/Pliflo.app</code></pre>
+              <button type="button" id="copy-cmd-btn" class="copy-btn" data-i18n="copyCmd">
+                复制命令
+              </button>
+            </div>
+          </details>
+          <p id="copy-status" class="visually-hidden" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section id="faq" class="zine-section" aria-labelledby="faq-heading">
+        <div class="section-head">
+          <h2 id="faq-heading" data-i18n="faqHeading">常见问题</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary data-i18n="faqQ1">我的合同、简历或报表会上传到服务器吗？</summary>
+            <p data-i18n="faqA1">
+              完全不会。Pliflo 没有后端服务器、账号体系或云端转换服务。所有文档解析、临时 PDF
+              生成、预览和系统打印队列通信都在你的本机完成，临时文件也仅存放在系统临时渲染目录中并自动清理。
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="faqQ2">「已提交」和「已完成」为什么要分开显示？</summary>
+            <p data-i18n="faqA2">
+              「已提交」只代表操作系统打印队列收下了这份任务，不代表纸已经打出来。Pliflo
+              通过系统打印接口（macOS libcups / Windows
+              打印假脱机）分别追踪排队、打印中、暂停告警、取消和系统报告完成状态，避免把“提交成功”误报成“已经印完”。
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="faqQ3">
+              Office 文档排版偶尔和 Word / Excel 略有差异是正常的吗？
+            </summary>
+            <p data-i18n="faqA3">
+              是的。Pliflo 为了保持轻量化和本地化，不内置庞大字体库，也不捆绑完整的 Office
+              引擎；缺少本机字体时会按系统字体回退，XLSX
+              也采用务实的已用区域与缩放分页模型。打印前直接看中间的 PDF 预览，确认版面无误再提交。
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="faqQ4">从打印队列移除文件，会删掉电脑里的原文件吗？</summary>
+            <p data-i18n="faqA4">
+              绝不会。Pliflo
+              只读取原文件并生成临时打印产物，从队列移除条目或清理历史记录都不会修改或删除你的任何原始文件。
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <hr class="tear-rule" aria-hidden="true" />
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <strong>Pliflo</strong>
+          <span id="footer-version" hidden></span>
+          <span aria-hidden="true">·</span>
+          <span data-i18n="footerTagline">纯本地运行 · 零上传 · 零遥测</span>
+        </div>
+        <ul class="footer-links">
+          <li>
+            <a href="https://github.com/Murlors/Pliflo" target="_blank" rel="noopener noreferrer"
+              >GitHub</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://github.com/Murlors/Pliflo/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Releases</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://github.com/Murlors/Pliflo/blob/main/LICENSE"
+              target="_blank"
+              rel="noopener noreferrer"
+              >MIT License</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://github.com/Murlors/Pliflo/blob/main/THIRD_PARTY_NOTICES.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="footerNotices"
+              >第三方许可说明</a
+            >
+          </li>
+        </ul>
+      </div>
+    </footer>
+
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
