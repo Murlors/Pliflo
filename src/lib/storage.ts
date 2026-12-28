@@ -1,5 +1,6 @@
 import { DEFAULT_PREFERENCES, DEFAULT_RENDER_OPTIONS, DEFAULT_SETTINGS } from "../app/constants";
 import type { AppPreferences, Locale, PrintPreset, PrintSettings, QueueItem } from "../app/types";
+import { isArchivableHistoryItem } from "./print";
 
 function pickOne<T>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.includes(value as T) ? (value as T) : fallback;
@@ -177,7 +178,9 @@ export function loadStoredBatch(preferences: AppPreferences): QueueItem[] {
 export function loadStoredHistory(preferences: AppPreferences): QueueItem[] {
   return preferences.historyRetention === "session"
     ? []
-    : parseStoredItems("pliflo-history").map(normalizeStoredItem);
+    : parseStoredItems("pliflo-history")
+        .map(normalizeStoredItem)
+        .filter((item) => isArchivableHistoryItem(item) || Boolean(recoverStoredJobId(item.error)));
 }
 
 export function recoverStoredJobId(error?: string) {

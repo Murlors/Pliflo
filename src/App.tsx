@@ -33,6 +33,7 @@ import {
   diffSettings,
   estimatePrintUsage,
   isActiveJob,
+  isArchivableHistoryItem,
   isTerminalState,
   isValidPageRange,
   normalizeSettingsForCapabilities,
@@ -229,7 +230,7 @@ function App() {
 
   useEffect(() => {
     const freshTerminalItems = items.filter(
-      (item) => isTerminalState(item.state) && !archivedTerminalIdsRef.current.has(item.id),
+      (item) => isArchivableHistoryItem(item) && !archivedTerminalIdsRef.current.has(item.id),
     );
     if (!freshTerminalItems.length) return;
     for (const item of freshTerminalItems) archivedTerminalIdsRef.current.add(item.id);
@@ -248,7 +249,7 @@ function App() {
     const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
     const storedHistory = history.filter(
       (item) =>
-        isTerminalState(item.state) &&
+        (isArchivableHistoryItem(item) || Boolean(recoverStoredJobId(item.error))) &&
         (preferences.historyRetention === "forever" || (item.finishedAt ?? 0) >= cutoff),
     );
     localStorage.setItem("pliflo-history", JSON.stringify(storedHistory));
@@ -699,7 +700,7 @@ function App() {
           onLocaleChange={setLocale}
           onClearHistory={() => {
             for (const item of items) {
-              if (isTerminalState(item.state)) {
+              if (isArchivableHistoryItem(item)) {
                 archivedTerminalIdsRef.current.add(item.id);
               }
             }

@@ -25,6 +25,7 @@ import {
   createQueueItem,
   diffSettings,
   formatDocumentError,
+  hasPrintAttempt,
   isActiveJob,
   isEditableItem,
   isQueueSortedByNameAsc,
@@ -424,7 +425,7 @@ export function useDocumentQueue({
 
       for (const item of retryable) {
         const isInQueue = inQueueIds.has(item.id);
-        const wasSubmitted = Boolean(item.systemJobId || item.submittedAt || item.submittedPrinter);
+        const wasSubmitted = hasPrintAttempt(item);
 
         // 从未提交系统的本地准备失败项原地重试，保留 DOM 节点与位置，避免整个队列跳动。
         if (isInQueue && !wasSubmitted) {

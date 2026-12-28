@@ -8,6 +8,7 @@ import {
   createQueueItem,
   formatDocumentError,
   isActiveJob,
+  isArchivableHistoryItem,
   isPresetCompatible,
   isQueueSortedByNameAsc,
   isValidPageRange,
@@ -20,7 +21,7 @@ import {
   updateItemOverrides,
 } from "../src/lib/print";
 import { describeReasons } from "../src/lib/printer-status";
-import { loadInitialLocale, loadStoredBatch } from "../src/lib/storage";
+import { loadInitialLocale, loadStoredBatch, loadStoredHistory } from "../src/lib/storage";
 import { worksheetColumnPages } from "../src/lib/xlsx-fit";
 import type { PrinterCapabilities, QueueItem } from "../src/app/types";
 import type { Worksheet } from "@silurus/ooxml/xlsx";
@@ -316,4 +317,47 @@ void test("worksheetColumnPages slices oversized columns horizontally instead of
     { col: 2, cols: 1, offsetPx: 1200, sliceWidthPx: 400 },
     { col: 3, cols: 1 },
   ]);
+});
+
+void test("print history excludes local preparation failures while preserving submitted attempts", () => {
+  const localParseFailed: QueueItem = {
+    ...document("legacy.doc"),
+    state: "failed",
+    error: "Unsupported legacy .doc feature",
+    finishedAt: Date.now(),
+  };
+  const submitFailed: QueueItem = {
+    ...document("report.pdf"),
+    state: "failed",
+    submittedPrinter: "Office_Printer",
+    submittedAt: Date.now(),
+    error: "lp exited with 1",
+    finishedAt: Date.now(),
+  };
+  const legacyJobFailure: QueueItem = {
+    ...document("old.pdf"),
+    state: "failed",
+    error: "macOS accepted the print job but returned an unrecognized job id: Office-42",
+    finishedAt: Date.now(),
+  };
+
+  assert.equal(isArchivableHistoryItem(localParseFailed), false);
+  assert.equal(isArchivableHistoryItem(submitFailed), true);
+
+  const storage = globalThis.localStorage;
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: () => JSON.stringify([localParseFailed, submitFailed, legacyJobFailure]),
+    },
+  });
+  try {
+    const loaded = loadStoredHistory(DEFAULT_PREFERENCES);
+    assert.deepEqual(
+      loaded.map((item) => item.name),
+      ["report.pdf", "old.pdf"],
+    );
+  } finally {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: storage });
+  }
 });

@@ -22,6 +22,14 @@ export const isEditableItem = (item: QueueItem) => item.state === "queued" || ca
 export const isTerminalState = (state: JobState | PrintStatus["state"]) =>
   state === "completed" || state === "cancelled" || state === "failed" || state === "unconfirmed";
 
+/** 区分真正进入过打印提交流程的任务与仅在本地导入/解析阶段失败的文档。 */
+export const hasPrintAttempt = (item: QueueItem) =>
+  Boolean(item.systemJobId || item.submittedAt || item.submittedPrinter || item.submittedSettings);
+
+/** 只有真正进入过打印提交流程的终态任务才应归入打印历史。 */
+export const isArchivableHistoryItem = (item: QueueItem) =>
+  isTerminalState(item.state) && hasPrintAttempt(item);
+
 /** 解析页码区间为闭区间数组；空字符串返回空数组（全部页），语法或数值非法返回 null。 */
 function parsePageRange(raw: string): Array<[number, number]> | null {
   const trimmed = raw.trim();
