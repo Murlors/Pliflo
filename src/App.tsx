@@ -18,9 +18,9 @@ import type {
   Theme,
 } from "./app/types";
 import "./styles/app.css";
-import { AppSettingsDrawer } from "./components/AppSettingsDrawer";
+import { AppSettingsPopover } from "./components/AppSettingsPopover";
 import { AppTopbar } from "./components/AppTopbar";
-import { HistoryDrawer } from "./components/HistoryDrawer";
+import { HistoryPopover } from "./components/HistoryPopover";
 import { PdfPreviewPanel } from "./components/PdfPreviewPanel";
 import { PrintReviewDialog } from "./components/PrintReviewDialog";
 import { PrintSettingsPanel } from "./components/PrintSettingsPanel";
@@ -95,7 +95,7 @@ function App() {
     });
   }, []);
 
-  const closeHistoryDrawer = useCallback(() => setHistoryOpen(false), []);
+  const closeHistoryPopover = useCallback(() => setHistoryOpen(false), []);
 
   const {
     items,
@@ -131,7 +131,7 @@ function App() {
     queueRunningRef,
     onNotice: setNotice,
     onArchiveRetried: archiveRetried,
-    onRetried: closeHistoryDrawer,
+    onRetried: closeHistoryPopover,
   });
 
   // 切换打印机后按新设备能力同步归一化批次默认与可编辑队列项。
@@ -149,6 +149,7 @@ function App() {
     printerCapabilities,
     printerStatus,
     printerStatusUnavailable,
+    refreshingPrinters,
     refreshPrinters,
     selectPrinter,
   } = usePrinters(preferences.printerPreference, setNotice, handlePrinterCapabilities);
@@ -547,6 +548,9 @@ function App() {
         printerStatus={printerStatus}
         printerStatusUnavailable={printerStatusUnavailable}
         locked={queueRunning}
+        refreshingPrinters={refreshingPrinters}
+        historyOpen={historyOpen}
+        settingsOpen={settingsOpen}
         onPrinterChange={selectPrinter}
         onRefreshPrinters={() => void refreshPrinters()}
         onDragError={(error) => setNotice(copy.dragError(error))}
@@ -569,7 +573,7 @@ function App() {
         {notice && (
           <div className="notice-bar pointer-events-auto flex min-h-9 max-w-[min(600px,calc(100vw-32px))] items-center gap-2 px-3 py-1.5 text-xs">
             <CircleAlert size={14} className="shrink-0 text-status-warn" aria-hidden="true" />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{notice}</span>
+            <span className="select-text min-w-0 [overflow-wrap:anywhere]">{notice}</span>
             <button
               className="ml-auto grid size-6 shrink-0 place-items-center rounded text-muted hover:text-ink"
               type="button"
@@ -661,7 +665,7 @@ function App() {
       </div>
 
       {historyOpen && (
-        <HistoryDrawer
+        <HistoryPopover
           labels={copy}
           items={history}
           stateLabel={stateLabel}
@@ -686,7 +690,7 @@ function App() {
       )}
 
       {settingsOpen && (
-        <AppSettingsDrawer
+        <AppSettingsPopover
           labels={copy}
           preferences={preferences}
           locale={locale}

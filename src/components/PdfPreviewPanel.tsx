@@ -37,7 +37,7 @@ function FontFallbackNotice({
       defaultSize={{ width: 280, height: 96 }}
     >
       <p className="m-0 mb-1.5 text-muted">{labels.fontFallbackHint}</p>
-      <ul role="list" className="m-0 list-none space-y-0.5 p-0">
+      <ul role="list" className="select-text m-0 list-none space-y-0.5 p-0">
         {visible.map((entry) => (
           <li
             key={`${entry.requested}=>${entry.actual}`}
@@ -81,7 +81,10 @@ export function PdfPreviewPanel({
       <div className="flex min-h-10 shrink-0 items-center justify-between gap-3 px-2 pb-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 min-w-0">
-            <h1 className="m-0 truncate text-[15px] font-semibold text-ink" title={selected?.name}>
+            <h1
+              className="select-text m-0 truncate text-[15px] font-semibold text-ink"
+              title={selected?.name}
+            >
               {selected?.name ?? labels.noDocument}
             </h1>
             {selected && (
@@ -152,7 +155,7 @@ export function PdfPreviewPanel({
             <CircleAlert size={24} className="text-status-err" aria-hidden="true" />
             <strong className="text-sm font-semibold text-ink">{labels.attention}</strong>
             {selected.error && (
-              <p className="m-0 text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
+              <p className="select-text m-0 text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
                 {selected.error}
               </p>
             )}

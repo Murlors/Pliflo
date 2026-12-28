@@ -202,7 +202,7 @@ The browser regression runs the actual preparation code with an IPC test transpo
 src/
   App.tsx            Application orchestration and state
   app/               Shared app types, defaults and localized copy
-  components/        Queue, preview, print settings, shared controls and drawers
+  components/        Queue, preview, print settings, shared controls and popovers
   hooks/             Stateful queue, printer, polling, modal and shortcut hooks
   lib/               Document preparation, printing estimates and local persistence
   styles/            Tokens, globals and semantic component styles

@@ -37,7 +37,7 @@ The interface is an operational desktop tool first. Visual hierarchy comes from 
 
 ## Typography & Accessibility
 
-- Native `<dialog closedby="any">` (with WebKit backdrop-click fallback) powers the Batch Review modal and History / Settings slide-over drawers, ensuring top-layer stacking, focus trapping, `Esc` dismissal and light-dismiss.
+- Native `<dialog closedby="any">` (with WebKit backdrop-click fallback) powers the Batch Review confirmation modal, while History and Settings open as lightweight topbar-anchored popovers (`ToolbarPopover`) with live workspace visibility, `Esc` dismissal and outside-click light-dismiss (including clicks over the PDF preview iframe).
 - Dropdown choices use the shared `Select` component, with themed menus, selected marks, keyboard navigation, type-ahead, Escape dismissal and visible focus. Menus open outside scrolling panels (or inside the enclosing `<dialog>` top layer) and stay inside the viewport. Driver capability checks and disabled fieldsets still govern availability.
 - All icon-only controls use uniform `28px` hit targets and explicit accessible labels; all form controls bind labels cleanly.
 - Keyboard shortcuts: `⌘/Ctrl+O` add files, `⌘/Ctrl+F` focus search, `⌘/Ctrl+P` review batch, `↑`/`↓` step selection, `⌥↑`/`⌥↓` reorder selected file, `Backspace`/`Delete` remove selected non-active file.

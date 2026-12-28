@@ -36,7 +36,8 @@
   transition:
     background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .icon-button {
@@ -54,6 +55,21 @@
   background: var(--surface-hover);
   border-color: var(--line-strong);
   color: var(--ink);
+}
+
+.surface-button[aria-expanded="true"],
+.icon-button[aria-expanded="true"] {
+  background: var(--surface-hover);
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+
+.surface-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.icon-button:active:not(:disabled) {
+  transform: scale(0.93);
 }
 
 .surface-button:disabled,
@@ -80,13 +96,18 @@
   transition:
     background-color 120ms ease,
     border-color 120ms ease,
-    color 120ms ease;
+    color 120ms ease,
+    transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .row-action-button:hover:not(:disabled) {
   background: var(--surface);
   border-color: var(--line-strong);
   color: var(--ink);
+}
+
+.row-action-button:active:not(:disabled) {
+  transform: scale(0.92);
 }
 
 .row-action-button:disabled {
@@ -105,11 +126,16 @@
   color: var(--accent-ink);
   transition:
     background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .primary-button:hover:not(:disabled) {
   background: var(--accent-hover);
+}
+
+.primary-button:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .primary-button:disabled {
@@ -128,18 +154,25 @@
   border-radius: var(--radius-control);
   color: var(--muted);
   transition:
-    background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .segmented-track button:hover:not(:disabled) {
   color: var(--ink);
 }
 
+.segmented-track button:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
 .segmented-track button.active {
   background: var(--surface);
   color: var(--ink);
   font-weight: 600;
+  box-shadow: var(--segment-shadow);
 }
 
 .segmented-track button:disabled {
@@ -155,12 +188,17 @@
   transition:
     background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .choice-tile:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--ink);
+}
+
+.choice-tile:active:not(:disabled) {
+  transform: scale(0.975);
 }
 
 .choice-tile.active {
@@ -174,24 +212,69 @@
   opacity: 0.4;
 }
 
-/* Printer pill in topbar */
+/* Printer pill in topbar & borderless parameter selects */
 .printer-pill {
   background: var(--island);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
+  transition:
+    background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.printer-pill:hover {
+  background: var(--surface);
 }
 
 .printer-pill:focus-within {
   border-color: var(--accent-line);
 }
 
+.select-chevron {
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 140ms ease;
+}
+
+.select-trigger:hover:not(:disabled) .select-chevron,
+.select-trigger[aria-expanded="true"] .select-chevron {
+  color: var(--ink);
+}
+
+.select-trigger[aria-expanded="true"] .select-chevron {
+  transform: rotate(180deg);
+}
+
 .printer-pill .select-trigger,
 .field-select {
   appearance: none;
   border: 0;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--ink);
   cursor: pointer;
+  transition:
+    background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.printer-pill .select-trigger {
+  margin: -2px -4px;
+  padding: 2px 4px;
+}
+
+.field-select {
+  width: calc(100% + 12px);
+  margin-inline: -6px;
+  padding-inline: 6px;
+}
+
+.printer-pill .select-trigger:hover:not(:disabled),
+.printer-pill .select-trigger[aria-expanded="true"],
+.field-select:hover:not(:disabled),
+.field-select[aria-expanded="true"] {
+  background: var(--surface-hover);
 }
 
 .printer-pill .select-trigger:disabled,
@@ -203,6 +286,8 @@
 .printer-pill .select-trigger:focus-visible,
 .field-select:focus-visible {
   outline: none;
+  background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
 /* Shared themed Select menu (cross-platform macOS & Windows) */
@@ -215,10 +300,19 @@
   overscroll-behavior: contain;
 }
 
+.select-menu[data-ready="true"],
+.info-tip-popover[data-ready="true"] {
+  animation: pliflo-pop-in 130ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  transform-origin: top center;
+}
+
 .select-option {
   border-radius: var(--radius-control);
   color: var(--ink);
   cursor: pointer;
+  transition:
+    background-color 90ms ease,
+    color 90ms ease;
 }
 
 .select-option[data-active="true"] {
@@ -487,12 +581,14 @@
   border-radius: var(--radius-card);
   color: var(--ink);
   box-shadow: var(--popover-shadow);
+  animation: pliflo-notice-in 160ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* Disclosure summary reset */
 .disclosure-card summary {
   list-style: none;
   cursor: pointer;
+  transition: color 140ms ease;
 }
 
 .disclosure-card summary::-webkit-details-marker {
@@ -500,11 +596,15 @@
 }
 
 .disclosure-card summary .disclosure-chevron {
-  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .disclosure-card[open] summary .disclosure-chevron {
   transform: rotate(180deg);
+}
+
+.disclosure-card[open] > :not(summary) {
+  animation: pliflo-disclosure-in 150ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* Native toggle switch */
@@ -519,8 +619,12 @@
   cursor: pointer;
   flex-shrink: 0;
   transition:
-    background-color 140ms ease,
-    border-color 140ms ease;
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.switch-input:hover:not(:disabled):not(:checked) {
+  border-color: var(--muted);
 }
 
 .switch-input::after {
@@ -533,8 +637,8 @@
   border-radius: 50%;
   background: var(--muted);
   transition:
-    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 140ms ease;
+    transform 180ms cubic-bezier(0.34, 1.3, 0.64, 1),
+    background-color 160ms ease;
 }
 
 .switch-input:checked {
@@ -547,7 +651,7 @@
   background: var(--accent-ink);
 }
 
-/* Native modal dialog & slide-over sheet drawers (top-layer with light-dismiss) */
+/* Native modal dialog (top-layer with light-dismiss) & topbar-anchored popovers */
 .modal-dialog {
   margin: auto;
   padding: 0;
@@ -558,21 +662,90 @@
   box-shadow: var(--dialog-shadow);
 }
 
-.drawer-dialog {
-  margin: 10px 10px 10px auto;
-  padding: 0;
-  height: calc(100dvh - 20px);
-  max-height: calc(100dvh - 20px);
+.modal-dialog[open] {
+  animation: pliflo-modal-in 160ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.modal-dialog::backdrop {
+  background: var(--scrim);
+}
+
+.modal-dialog[open]::backdrop {
+  animation: pliflo-backdrop-in 160ms ease-out backwards;
+}
+
+.toolbar-popover {
   color: var(--ink);
   background: var(--island);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-island);
   box-shadow: var(--dialog-shadow);
+  transform-origin: top right;
+  animation: pliflo-popover-in 145ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
-.modal-dialog::backdrop,
-.drawer-dialog::backdrop {
-  background: var(--scrim);
+@keyframes pliflo-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pliflo-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pliflo-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pliflo-disclosure-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pliflo-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pliflo-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 /* Standard modern scrollbars + WebKit fallback */

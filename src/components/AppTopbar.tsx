@@ -1,5 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Archive, Printer, RefreshCw, Settings2 } from "lucide-react";
+import { useId } from "react";
 import type { COPY } from "../app/i18n";
 import type { PrinterInfo, PrinterStatus } from "../app/types";
 import { isPrinterOffline } from "../lib/printer-status";
@@ -12,6 +13,9 @@ type AppTopbarProps = {
   printerStatus: PrinterStatus | null;
   printerStatusUnavailable: boolean;
   locked: boolean;
+  refreshingPrinters: boolean;
+  historyOpen: boolean;
+  settingsOpen: boolean;
   onPrinterChange: (printer: string) => void;
   onRefreshPrinters: () => void;
   onToggleHistory: () => void;
@@ -30,12 +34,16 @@ export function AppTopbar({
   printerStatus,
   printerStatusUnavailable,
   locked,
+  refreshingPrinters,
+  historyOpen,
+  settingsOpen,
   onPrinterChange,
   onRefreshPrinters,
   onToggleHistory,
   onToggleSettings,
   onDragError,
 }: AppTopbarProps) {
+  const logoGradId = useId();
   const isMac = isMacPlatform();
   const detected =
     printers.find((printer) => printer.name === selectedPrinter)?.state === "detected";
@@ -76,25 +84,33 @@ export function AppTopbar({
       }}
     >
       <div className="flex min-w-0 items-center gap-2">
-        <svg className="size-4.5 shrink-0" viewBox="212 208 600 608" fill="none" aria-hidden="true">
+        <svg className="size-5 shrink-0" viewBox="0 0 1024 1024" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient
+              id={logoGradId}
+              x1="512"
+              y1="0"
+              x2="512"
+              y2="1024"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#246BE8" />
+              <stop offset="100%" stopColor="#1249B0" />
+            </linearGradient>
+          </defs>
+          <rect width="1024" height="1024" rx="240" fill={`url(#${logoGradId})`} />
           <rect
-            x="250"
-            y="238"
-            width="126"
-            height="548"
-            rx="63"
-            transform="rotate(-7 250 238)"
-            fill="var(--accent)"
+            x="208"
+            y="234"
+            width="122"
+            height="540"
+            rx="61"
+            transform="rotate(-7 208 234)"
+            fill="#A6CAFF"
           />
-          <rect x="449" y="224" width="126" height="576" rx="63" fill="var(--ink)" />
-          <path
-            d="M636 286C636 251 664 223 699 223H712C747 223 775 251 775 286V443C775 478 747 506 712 506H699C664 506 636 478 636 443V286Z"
-            fill="var(--ink)"
-          />
-          <path
-            d="M636 580C636 545 664 517 699 517H712C747 517 775 545 775 580V737C775 772 747 800 712 800H699C664 800 636 772 636 737V580Z"
-            fill="var(--accent)"
-          />
+          <rect x="456" y="216" width="122" height="592" rx="61" fill="#FFFFFF" />
+          <rect x="654" y="216" width="136" height="256" rx="68" fill="#FFFFFF" />
+          <rect x="654" y="552" width="136" height="256" rx="68" fill="#A6CAFF" />
         </svg>
         <span className="text-sm font-semibold tracking-tight text-ink">Pliflo</span>
       </div>
@@ -121,14 +137,14 @@ export function AppTopbar({
           ))}
         </Select>
         <button
-          className="grid size-5.5 shrink-0 place-items-center rounded text-muted transition-colors hover:text-ink"
+          className="grid size-5.5 shrink-0 place-items-center rounded-[5px] text-muted transition-[background-color,color,transform] duration-140 hover:bg-surface-hover hover:text-ink active:scale-90 disabled:opacity-40"
           type="button"
-          disabled={locked}
+          disabled={locked || refreshingPrinters}
           onClick={onRefreshPrinters}
           aria-label={labels.refresh}
           title={labels.refresh}
         >
-          <RefreshCw size={12} />
+          <RefreshCw size={12} className={refreshingPrinters ? "spin" : undefined} />
         </button>
       </div>
 
@@ -136,6 +152,8 @@ export function AppTopbar({
         <button
           className="surface-button flex h-7 items-center gap-1.5 px-2.5 text-xs font-medium"
           type="button"
+          data-popover-trigger="history"
+          aria-expanded={historyOpen}
           onClick={onToggleHistory}
         >
           <Archive size={13} />
@@ -144,7 +162,9 @@ export function AppTopbar({
         <button
           className="icon-button"
           type="button"
+          data-popover-trigger="settings"
           aria-label={labels.settings}
+          aria-expanded={settingsOpen}
           title={labels.settings}
           onClick={onToggleSettings}
         >

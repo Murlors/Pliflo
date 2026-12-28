@@ -36,7 +36,7 @@ export function PrintReviewDialog({
             {labels.reviewBatch}
           </h2>
           <p className="m-0 mt-1 text-xs leading-relaxed text-muted">{labels.reviewHint}</p>
-          <p className="m-0 mt-1 text-xs text-ink break-words">
+          <p className="select-text m-0 mt-1 text-xs text-ink break-words">
             {labels.printer}: <strong>{printer}</strong>
           </p>
           {preparingCount > 0 && (

@@ -515,7 +515,7 @@ export function PrintSettingsPanel({
               <div className="mt-1 flex items-center justify-between">
                 <button
                   type="button"
-                  className="grid size-6 place-items-center rounded bg-island text-sm text-ink hover:bg-surface-hover"
+                  className="grid size-6 place-items-center rounded bg-island text-sm text-ink transition-[background-color,transform] duration-120 hover:bg-surface-hover active:scale-90"
                   aria-label={labels.decreaseCopies}
                   onClick={() => onChangeSetting({ copies: Math.max(1, settings.copies - 1) })}
                 >
@@ -549,7 +549,7 @@ export function PrintSettingsPanel({
                 />
                 <button
                   type="button"
-                  className="grid size-6 place-items-center rounded bg-island text-sm text-ink hover:bg-surface-hover"
+                  className="grid size-6 place-items-center rounded bg-island text-sm text-ink transition-[background-color,transform] duration-120 hover:bg-surface-hover active:scale-90"
                   aria-label={labels.increaseCopies}
                   onClick={() => onChangeSetting({ copies: Math.min(99, settings.copies + 1) })}
                 >
@@ -563,7 +563,7 @@ export function PrintSettingsPanel({
               <span className="block text-[11px] text-muted">{labels.paper}</span>
               <Select
                 aria-label={labels.paperSize}
-                className="field-select mt-1 h-6 w-full text-xs font-semibold"
+                className="field-select mt-1 h-6 text-xs font-semibold"
                 value={settings.media}
                 onValueChange={(value) => onChangeSetting({ media: value })}
               >
@@ -611,7 +611,7 @@ export function PrintSettingsPanel({
               <span className="block text-[11px] text-muted">{labels.colorMode}</span>
               <Select
                 aria-label={labels.colorMode}
-                className="field-select mt-1 h-6 w-full text-xs font-semibold"
+                className="field-select mt-1 h-6 text-xs font-semibold"
                 value={effectiveColor}
                 disabled={!colorSupported}
                 onValueChange={(value) =>
@@ -631,7 +631,7 @@ export function PrintSettingsPanel({
               <span className="block text-[11px] text-muted">{labels.orientation}</span>
               <Select
                 aria-label={labels.orientation}
-                className="field-select mt-1 h-6 w-full text-xs font-semibold"
+                className="field-select mt-1 h-6 text-xs font-semibold"
                 value={settings.orientation}
                 onValueChange={(value) =>
                   onChangeSetting({
@@ -653,7 +653,7 @@ export function PrintSettingsPanel({
               </div>
               <Select
                 aria-label={labels.scale}
-                className="field-select mt-1 h-6 w-full text-xs font-semibold"
+                className="field-select mt-1 h-6 text-xs font-semibold"
                 value={settings.scale}
                 onValueChange={(value) =>
                   onChangeSetting({ scale: value as PrintSettings["scale"] })

@@ -133,6 +133,7 @@ export function TipPopover({
             ref={popoverRef}
             id={id}
             role="tooltip"
+            data-ready={coords ? "true" : undefined}
             className={`info-tip-popover${popoverClassName ? ` ${popoverClassName}` : ""}`}
             onMouseEnter={cancelClose}
             onMouseLeave={scheduleClose}

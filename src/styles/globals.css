@@ -28,6 +28,16 @@ body,
 body {
   min-width: 1080px;
   min-height: 680px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+[contenteditable="true"],
+.select-text {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 button,

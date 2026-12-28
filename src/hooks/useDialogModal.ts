@@ -15,7 +15,12 @@ export function useDialogModal(onClose: () => void) {
 
     if (!dialog.open) dialog.showModal();
 
-    const handleClose = () => onCloseRef.current();
+    // dialog.close() 按规范异步派发 close 事件；StrictMode 清理后立即重新 showModal() 时，
+    // 上一轮遗留的 close 事件到达时 dialog.open 已为 true，需忽略以免误关当前弹窗。
+    const handleClose = () => {
+      if (dialog.open) return;
+      onCloseRef.current();
+    };
     dialog.addEventListener("close", handleClose);
 
     // Safari / WKWebView 暂未全面支持 closedby="any" 时的标准点击遮罩回退。

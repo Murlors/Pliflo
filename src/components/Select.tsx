@@ -224,7 +224,7 @@ export function Select({
         <span className="min-w-0 flex-1 truncate">
           {options[selected]?.children ?? (String(value) || "—")}
         </span>
-        <ChevronDown size={12} className="shrink-0 text-muted" aria-hidden="true" />
+        <ChevronDown size={12} className="select-chevron shrink-0 text-muted" aria-hidden="true" />
       </button>
       {open &&
         portal &&
@@ -234,6 +234,7 @@ export function Select({
             id={id}
             role="listbox"
             aria-label={label}
+            data-ready={position ? "true" : undefined}
             className="select-menu fixed z-[200] w-max overflow-y-auto p-1"
             style={
               position ?? {
