@@ -18,6 +18,7 @@ import type { RefObject } from "react";
 import type { COPY } from "../app/i18n";
 import type { DocumentFormat, JobState, QueueFilter, QueueItem } from "../app/types";
 import { canRetryJob, formatBytes, isActiveJob, summarizeOverrides } from "../lib/print";
+import { SegmentedControl } from "./SegmentedControl";
 import { StatusIcon } from "./StatusIcon";
 
 type QueuePanelProps = {
@@ -59,6 +60,73 @@ function FormatIcon({ format }: { format: DocumentFormat }) {
   if (format === "image") return <FileImage size={15} />;
   if (format === "markdown") return <FileCode size={15} />;
   return <FileText size={15} />;
+}
+
+function RowActionRail({
+  item,
+  index,
+  visibleCount,
+  canMove,
+  canRemove,
+  locked,
+  labels,
+  positionClass,
+  onMove,
+  onRemove,
+}: {
+  item: QueueItem;
+  index: number;
+  visibleCount: number;
+  canMove: boolean;
+  canRemove: boolean;
+  locked: boolean;
+  labels: (typeof COPY)[keyof typeof COPY];
+  positionClass: string;
+  onMove: (id: string, delta: -1 | 1) => void;
+  onRemove: (id: string) => void;
+}) {
+  return (
+    <div
+      className={`row-action-rail pointer-events-none absolute flex items-center gap-0.5 pl-4 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 ${positionClass}`}
+    >
+      {canMove && (
+        <>
+          <button
+            type="button"
+            className="row-action-button inline-grid"
+            disabled={index === 0}
+            aria-label={`${labels.moveUp}: ${item.name}`}
+            title={labels.moveUp}
+            onClick={() => onMove(item.id, -1)}
+          >
+            <ArrowUp size={12} />
+          </button>
+          <button
+            type="button"
+            className="row-action-button inline-grid"
+            disabled={index === visibleCount - 1}
+            aria-label={`${labels.moveDown}: ${item.name}`}
+            title={labels.moveDown}
+            onClick={() => onMove(item.id, 1)}
+          >
+            <ArrowDown size={12} />
+          </button>
+        </>
+      )}
+      {canRemove && (
+        <button
+          type="button"
+          className="row-action-button danger-hover inline-grid"
+          disabled={locked}
+          aria-label={`${labels.remove}: ${item.name}`}
+          title={labels.removeHint}
+          onClick={() => onRemove(item.id)}
+        >
+          <Trash2 size={12} />
+        </button>
+      )}
+    </div>
+  );
 }
 
 export function QueuePanel({
@@ -141,23 +209,14 @@ export function QueuePanel({
         {sortStatus}
       </p>
 
-      <div
-        className="segmented-track mb-2 grid shrink-0 grid-cols-4 gap-0.5 text-[11px]"
-        role="group"
+      <SegmentedControl
+        className="mb-2 shrink-0 text-[11px]"
+        itemClassName="h-6.5 px-1 tabular-nums"
         aria-label={labels.queueStatus}
-      >
-        {filters.map(([key, label, count]) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={filter === key}
-            className={`h-6.5 px-1 tabular-nums ${filter === key ? "active" : ""}`}
-            onClick={() => onFilterChange(key)}
-          >
-            {label} {count}
-          </button>
-        ))}
-      </div>
+        value={filter}
+        options={filters.map(([value, label, count]) => ({ value, label: `${label} ${count}` }))}
+        onChange={onFilterChange}
+      />
 
       <div
         className={`file-list scroller min-h-0 flex-1 overflow-auto pr-0.5 ${
@@ -181,41 +240,44 @@ export function QueuePanel({
               const customSummary = summarizeOverrides(item, labels);
               const stateKey = item.preparing ? "preparing" : item.state;
               const isIdleReady = item.state === "queued" && !item.preparing;
+              const canMove = canReorder && items.length > 1;
+              const canRemove = !isActiveJob(item);
+              const hasHoverActions = canMove || canRemove;
+              const retryable = !isIdleReady && canRetryJob(item);
+              const hasError = !isIdleReady && item.state === "failed" && !!item.error;
+              const metaText = `${item.pages ? labels.pages(item.pages) : labels.pagesUnknown} · ${formatBytes(item.sizeBytes)}`;
 
-              if (isIdleReady) {
-                return (
-                  <li
-                    className={`file-row group relative px-2 py-1.5 ${
-                      isSelected ? "selected" : ""
-                    }`}
-                    key={item.id}
+              return (
+                <li
+                  className={`file-row group ${isIdleReady ? "relative " : ""}px-2 py-1.5 ${
+                    isSelected ? "selected" : ""
+                  }`}
+                  key={item.id}
+                >
+                  <button
+                    type="button"
+                    className="flex w-full min-w-0 items-start gap-2 text-left"
+                    aria-pressed={isSelected}
+                    onClick={() => onSelect(item.id)}
                   >
-                    <button
-                      type="button"
-                      className="flex w-full min-w-0 items-start gap-2 text-left"
-                      aria-pressed={isSelected}
-                      onClick={() => onSelect(item.id)}
+                    <span
+                      className={`mt-0.5 grid size-5 shrink-0 place-items-center ${
+                        isSelected ? "text-accent-text" : "text-muted"
+                      }`}
+                      aria-hidden="true"
                     >
-                      <span
-                        className={`mt-0.5 grid size-5 shrink-0 place-items-center ${
-                          isSelected ? "text-accent-text" : "text-muted"
-                        }`}
-                        aria-hidden="true"
+                      <FormatIcon format={item.format} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <strong
+                        className="block truncate text-[13px] font-medium text-ink"
+                        title={item.name}
                       >
-                        <FormatIcon format={item.format} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <strong
-                          className="block truncate text-[13px] font-medium text-ink"
-                          title={item.name}
-                        >
-                          {item.name}
-                        </strong>
+                        {item.name}
+                      </strong>
+                      {isIdleReady ? (
                         <span className="mt-0.5 flex h-5 min-w-0 items-center gap-1.5 text-xs tabular-nums text-muted">
-                          <span className="shrink-0">
-                            {item.pages ? labels.pages(item.pages) : labels.pagesUnknown} ·{" "}
-                            {formatBytes(item.sizeBytes)}
-                          </span>
+                          <span className="shrink-0">{metaText}</span>
                           {customSummary && (
                             <span
                               className="min-w-0 truncate font-medium text-accent-text"
@@ -225,174 +287,87 @@ export function QueuePanel({
                             </span>
                           )}
                         </span>
-                      </span>
-                    </button>
-
-                    <div className="row-action-rail pointer-events-none absolute right-1.5 bottom-1 flex items-center gap-0.5 pl-4 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
-                      {canReorder && items.length > 1 && (
+                      ) : (
                         <>
-                          <button
-                            type="button"
-                            className="row-action-button inline-grid"
-                            disabled={index === 0}
-                            aria-label={`${labels.moveUp}: ${item.name}`}
-                            title={labels.moveUp}
-                            onClick={() => onMove(item.id, -1)}
+                          <span
+                            className={`mt-0.5 block truncate text-xs tabular-nums ${
+                              hasError ? "text-status-err" : "text-muted"
+                            }`}
+                            title={hasError ? item.error : undefined}
                           >
-                            <ArrowUp size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            className="row-action-button inline-grid"
-                            disabled={index === visibleItems.length - 1}
-                            aria-label={`${labels.moveDown}: ${item.name}`}
-                            title={labels.moveDown}
-                            onClick={() => onMove(item.id, 1)}
-                          >
-                            <ArrowDown size={12} />
-                          </button>
+                            {hasError ? item.error : metaText}
+                          </span>
+                          {item.statusUnavailable && (
+                            <span className="mt-1 block text-[11px] text-status-err">
+                              {labels.statusUnavailable}
+                            </span>
+                          )}
                         </>
                       )}
-                      <button
-                        type="button"
-                        className="row-action-button danger-hover inline-grid"
-                        disabled={locked}
-                        aria-label={`${labels.remove}: ${item.name}`}
-                        title={labels.removeHint}
-                        onClick={() => onRemove(item.id)}
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  </li>
-                );
-              }
+                    </span>
+                  </button>
 
-              const retryable = canRetryJob(item);
-              const hasHoverActions = (canReorder && items.length > 1) || !isActiveJob(item);
-
-              return (
-                <li
-                  className={`file-row group px-2 py-1.5 ${isSelected ? "selected" : ""}`}
-                  key={item.id}
-                >
-                  <div className="flex items-start gap-2">
-                    <button
-                      type="button"
-                      className="flex min-w-0 flex-1 items-start gap-2 text-left"
-                      aria-pressed={isSelected}
-                      onClick={() => onSelect(item.id)}
-                    >
-                      <span
-                        className={`mt-0.5 grid size-5 shrink-0 place-items-center ${
-                          isSelected ? "text-accent-text" : "text-muted"
-                        }`}
-                        aria-hidden="true"
-                      >
-                        <FormatIcon format={item.format} />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <strong
-                          className="block truncate text-[13px] font-medium text-ink"
-                          title={item.name}
-                        >
-                          {item.name}
-                        </strong>
+                  {isIdleReady ? (
+                    <RowActionRail
+                      item={item}
+                      index={index}
+                      visibleCount={visibleItems.length}
+                      canMove={canMove}
+                      canRemove={canRemove}
+                      locked={locked}
+                      labels={labels}
+                      positionClass="right-1.5 bottom-1"
+                      onMove={onMove}
+                      onRemove={onRemove}
+                    />
+                  ) : (
+                    <div className="relative mt-1.5 flex h-6 items-center justify-between gap-1.5 pl-7">
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
                         <span
-                          className={`mt-0.5 block truncate text-xs tabular-nums ${
-                            item.state === "failed" && item.error ? "text-status-err" : "text-muted"
-                          }`}
-                          title={item.state === "failed" && item.error ? item.error : undefined}
+                          className={`job-state inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-1.5 py-0.5 text-[11px] font-medium leading-none state-${stateKey}`}
                         >
-                          {item.state === "failed" && item.error
-                            ? item.error
-                            : `${item.pages ? labels.pages(item.pages) : labels.pagesUnknown} · ${formatBytes(item.sizeBytes)}`}
+                          <StatusIcon state={item.state} preparing={item.preparing} />
+                          <span>{item.preparing ? labels.preparing : stateLabel[item.state]}</span>
                         </span>
-                        {item.statusUnavailable && (
-                          <span className="mt-1 block text-[11px] text-status-err">
-                            {labels.statusUnavailable}
+                        {customSummary && (
+                          <span
+                            className="min-w-0 truncate text-[11px] font-medium text-accent-text"
+                            title={customSummary}
+                          >
+                            {customSummary}
                           </span>
                         )}
                       </div>
-                    </button>
-                  </div>
 
-                  <div className="relative mt-1.5 flex h-6 items-center justify-between gap-1.5 pl-7">
-                    <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-                      <span
-                        className={`job-state inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-1.5 py-0.5 text-[11px] font-medium leading-none state-${stateKey}`}
-                      >
-                        <StatusIcon state={item.state} preparing={item.preparing} />
-                        <span>{item.preparing ? labels.preparing : stateLabel[item.state]}</span>
-                      </span>
-                      {customSummary && (
-                        <span
-                          className="min-w-0 truncate text-[11px] font-medium text-accent-text"
-                          title={customSummary}
+                      {hasHoverActions && (
+                        <RowActionRail
+                          item={item}
+                          index={index}
+                          visibleCount={visibleItems.length}
+                          canMove={canMove}
+                          canRemove={canRemove}
+                          locked={locked}
+                          labels={labels}
+                          positionClass={`top-0 ${retryable ? "right-[26px]" : "right-0"}`}
+                          onMove={onMove}
+                          onRemove={onRemove}
+                        />
+                      )}
+
+                      {retryable && (
+                        <button
+                          type="button"
+                          className="row-action-button relative z-[1] inline-grid"
+                          disabled={locked}
+                          aria-label={`${labels.retry}: ${item.name}`}
+                          title={labels.retry}
+                          onClick={() => onRetry(item)}
                         >
-                          {customSummary}
-                        </span>
+                          <RotateCcw size={12} />
+                        </button>
                       )}
                     </div>
-
-                    {hasHoverActions && (
-                      <div
-                        className={`row-action-rail pointer-events-none absolute top-0 flex items-center gap-0.5 pl-4 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 ${
-                          retryable ? "right-[26px]" : "right-0"
-                        }`}
-                      >
-                        {canReorder && items.length > 1 && (
-                          <>
-                            <button
-                              type="button"
-                              className="row-action-button inline-grid"
-                              disabled={index === 0}
-                              aria-label={`${labels.moveUp}: ${item.name}`}
-                              title={labels.moveUp}
-                              onClick={() => onMove(item.id, -1)}
-                            >
-                              <ArrowUp size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              className="row-action-button inline-grid"
-                              disabled={index === visibleItems.length - 1}
-                              aria-label={`${labels.moveDown}: ${item.name}`}
-                              title={labels.moveDown}
-                              onClick={() => onMove(item.id, 1)}
-                            >
-                              <ArrowDown size={12} />
-                            </button>
-                          </>
-                        )}
-                        {!isActiveJob(item) && (
-                          <button
-                            type="button"
-                            className="row-action-button danger-hover inline-grid"
-                            disabled={locked}
-                            aria-label={`${labels.remove}: ${item.name}`}
-                            title={labels.removeHint}
-                            onClick={() => onRemove(item.id)}
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    {retryable && (
-                      <button
-                        type="button"
-                        className="row-action-button relative z-[1] inline-grid"
-                        disabled={locked}
-                        aria-label={`${labels.retry}: ${item.name}`}
-                        title={labels.retry}
-                        onClick={() => onRetry(item)}
-                      >
-                        <RotateCcw size={12} />
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </li>
               );
             })}

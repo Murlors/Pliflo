@@ -1,5 +1,8 @@
-import { Select } from "./Select";
 import { InfoTip } from "./InfoTip";
+import { SegmentedControl } from "./SegmentedControl";
+import { Select } from "./Select";
+import { StatusIcon } from "./StatusIcon";
+import { Switch } from "./Switch";
 import {
   BookmarkPlus,
   Check,
@@ -27,14 +30,16 @@ import type {
   QueueItem,
 } from "../app/types";
 import {
+  formatQualityLabel,
+  formatTrayLabel,
+  isEditableItem,
   isPresetCompatible,
   isValidPageRange,
   matchPresetId,
   overrideCount,
   supportsPrinterChoice,
 } from "../lib/print";
-import { describeReasons } from "../lib/printer-status";
-import { StatusIcon } from "./StatusIcon";
+import { describeReasons, isPrinterOffline } from "../lib/printer-status";
 
 type PrintEstimate = {
   sheets: number;
@@ -101,8 +106,7 @@ export function PrintSettingsPanel({
 }: PrintSettingsPanelProps) {
   const idPrefix = useId();
   const locked = queueRunning;
-  const settingsLocked =
-    locked || (!!selected && !["queued", "failed", "cancelled"].includes(selected.state));
+  const settingsLocked = locked || (!!selected && !isEditableItem(selected));
 
   const [savingPreset, setSavingPreset] = useState(false);
   const [presetNameDraft, setPresetNameDraft] = useState("");
@@ -118,9 +122,7 @@ export function PrintSettingsPanel({
     }
   };
 
-  const printerOffline = printerStatus?.reasons.some(
-    (reason) => reason.replace(/-(report|warning|error)$/, "") === "offline",
-  );
+  const printerOffline = isPrinterOffline(printerStatus);
   // 离线时设备故障可能是缓存状态，恢复连接后再展示具体原因。
   const alerts = printerOffline
     ? [labels.offline]
@@ -162,19 +164,9 @@ export function PrintSettingsPanel({
     if (settings.pageSet === "odd") parts.push(labels.oddPages);
     if (settings.pageSet === "even") parts.push(labels.evenPages);
     if (settings.reverse) parts.push(labels.reverseOrder);
-    if (settings.tray) {
-      const trayLabel =
-        printerCapabilities?.trays.find((t) => t.value === settings.tray)?.label ?? settings.tray;
-      parts.push(trayLabel);
-    }
+    if (settings.tray) parts.push(formatTrayLabel(settings.tray, printerCapabilities));
     if (settings.quality !== "printer") {
-      parts.push(
-        settings.quality === "draft"
-          ? labels.qualityDraft
-          : settings.quality === "high"
-            ? labels.qualityHigh
-            : labels.qualityNormal,
-      );
+      parts.push(formatQualityLabel(settings.quality, labels));
     }
     return parts.join(" · ");
   }, [labels, printerCapabilities, settings]);
@@ -209,30 +201,17 @@ export function PrintSettingsPanel({
 
       {/* Scope Switch + Explicit Override State (Top hierarchy: target first, then parameters) */}
       <div className="mb-2 shrink-0">
-        <div
-          className="segmented-track grid grid-cols-2 gap-0.5 text-xs"
-          role="group"
+        <SegmentedControl
           aria-label={labels.scopeDetails}
-        >
-          <button
-            className={`h-7 font-medium ${!selected ? "active" : ""}`}
-            type="button"
-            aria-pressed={!selected}
-            disabled={locked}
-            onClick={onSelectBatch}
-          >
-            {labels.batch}
-          </button>
-          <button
-            className={`h-7 font-medium ${selected ? "active" : ""}`}
-            type="button"
-            aria-pressed={!!selected}
-            disabled={!itemsLength || locked}
-            onClick={onSelectFile}
-          >
-            {labels.file}
-          </button>
-        </div>
+          itemClassName="h-7 font-medium"
+          value={selected ? "file" : "batch"}
+          disabled={locked}
+          options={[
+            { value: "batch", label: labels.batch },
+            { value: "file", label: labels.file, disabled: !itemsLength },
+          ]}
+          onChange={(scope) => (scope === "batch" ? onSelectBatch() : onSelectFile())}
+        />
 
         <div className="mt-1.5 flex items-center justify-between gap-2 px-0.5 text-xs">
           <span className="min-w-0 truncate text-muted" title={selected?.name}>
@@ -306,36 +285,29 @@ export function PrintSettingsPanel({
           </form>
         ) : (
           <div className="flex items-center gap-1.5">
-            <div className="relative min-w-0 flex-1">
-              <Select
-                aria-label={labels.presets}
-                disabled={settingsLocked}
-                className="surface-button h-7.5 w-full pl-2.5 pr-7 text-xs"
-                value={matchedPresetId ?? "__custom__"}
-                onValueChange={(value) => {
-                  const found = presets.find((preset) => preset.id === value);
-                  if (found) onApplyPreset(found);
-                }}
-              >
-                <option value="__custom__" disabled>
-                  {labels.presets}: {labels.presetCustom}
+            <Select
+              aria-label={labels.presets}
+              disabled={settingsLocked}
+              className="surface-button h-7.5 min-w-0 flex-1 px-2.5 text-xs"
+              value={matchedPresetId ?? "__custom__"}
+              onValueChange={(value) => {
+                const found = presets.find((preset) => preset.id === value);
+                if (found) onApplyPreset(found);
+              }}
+            >
+              <option value="__custom__" disabled>
+                {labels.presets}: {labels.presetCustom}
+              </option>
+              {presets.map((preset) => (
+                <option
+                  key={preset.id}
+                  value={preset.id}
+                  disabled={!isPresetCompatible(preset, printerCapabilities)}
+                >
+                  {labels.presets}: {presetLabel(preset)}
                 </option>
-                {presets.map((preset) => (
-                  <option
-                    key={preset.id}
-                    value={preset.id}
-                    disabled={!isPresetCompatible(preset, printerCapabilities)}
-                  >
-                    {labels.presets}: {presetLabel(preset)}
-                  </option>
-                ))}
-              </Select>
-              <ChevronDown
-                size={12}
-                className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted"
-                aria-hidden="true"
-              />
-            </div>
+              ))}
+            </Select>
             <button
               type="button"
               disabled={settingsLocked}
@@ -396,92 +368,54 @@ export function PrintSettingsPanel({
               </strong>
               <span className="text-[11px] text-muted">{labels.fileOnlyHint}</span>
             </div>
-            <div className="relative">
-              <Select
-                aria-label={labels.sheets}
-                className="surface-button h-7.5 w-full pl-2 pr-6 text-xs"
-                value={selected.renderOptions.xlsxSheet}
-                onValueChange={(value) =>
-                  onChangeRenderOptions({
-                    xlsxSheet: value === "all" ? "all" : Number(value),
-                  })
-                }
-              >
-                <option value="all">{labels.allSheets}</option>
-                {selected.sheetNames?.map((name, index) => (
-                  <option key={`${index}-${name}`} value={index}>
-                    {name}
-                  </option>
-                ))}
-              </Select>
-              <ChevronDown
-                size={12}
-                className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted"
-                aria-hidden="true"
-              />
-            </div>
-            <div
-              className="segmented-track grid grid-cols-3 text-[11px]"
-              role="group"
-              aria-label={labels.spreadsheetScale}
+            <Select
+              aria-label={labels.sheets}
+              className="surface-button h-7.5 w-full px-2 text-xs"
+              value={selected.renderOptions.xlsxSheet}
+              onValueChange={(value) =>
+                onChangeRenderOptions({
+                  xlsxSheet: value === "all" ? "all" : Number(value),
+                })
+              }
             >
-              <button
-                type="button"
-                aria-pressed={selected.renderOptions.xlsxScale === "fit-width"}
-                className={`h-6.5 ${selected.renderOptions.xlsxScale === "fit-width" ? "active" : ""}`}
-                onClick={() => onChangeRenderOptions({ xlsxScale: "fit-width" })}
-              >
-                {labels.fitWidth}
-              </button>
-              <button
-                type="button"
-                aria-pressed={selected.renderOptions.xlsxScale === "fit-page"}
-                className={`h-6.5 ${selected.renderOptions.xlsxScale === "fit-page" ? "active" : ""}`}
-                onClick={() => onChangeRenderOptions({ xlsxScale: "fit-page" })}
-              >
-                {labels.fitPage}
-              </button>
-              <button
-                type="button"
-                aria-pressed={selected.renderOptions.xlsxScale === "actual"}
-                className={`h-6.5 ${selected.renderOptions.xlsxScale === "actual" ? "active" : ""}`}
-                onClick={() => onChangeRenderOptions({ xlsxScale: "actual" })}
-              >
-                100%
-              </button>
-            </div>
+              <option value="all">{labels.allSheets}</option>
+              {selected.sheetNames?.map((name, index) => (
+                <option key={`${index}-${name}`} value={index}>
+                  {name}
+                </option>
+              ))}
+            </Select>
+            <SegmentedControl
+              className="text-[11px]"
+              itemClassName="h-6.5"
+              aria-label={labels.spreadsheetScale}
+              value={selected.renderOptions.xlsxScale}
+              options={[
+                { value: "fit-width", label: labels.fitWidth },
+                { value: "fit-page", label: labels.fitPage },
+                { value: "actual", label: "100%" },
+              ]}
+              onChange={(xlsxScale) => onChangeRenderOptions({ xlsxScale })}
+            />
             <div className="flex items-center justify-between gap-2">
-              <div
-                className="segmented-track grid w-28 shrink-0 grid-cols-2 text-[11px]"
-                role="group"
+              <SegmentedControl
+                className="w-28 shrink-0 text-[11px]"
+                itemClassName="h-6.5"
                 aria-label={labels.sheetOrientation}
-              >
-                <button
-                  type="button"
-                  aria-pressed={selected.renderOptions.xlsxOrientation !== "portrait"}
-                  className={`h-6.5 ${selected.renderOptions.xlsxOrientation !== "portrait" ? "active" : ""}`}
-                  onClick={() => onChangeRenderOptions({ xlsxOrientation: "landscape" })}
-                >
-                  {labels.landscape}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={selected.renderOptions.xlsxOrientation === "portrait"}
-                  className={`h-6.5 ${selected.renderOptions.xlsxOrientation === "portrait" ? "active" : ""}`}
-                  onClick={() => onChangeRenderOptions({ xlsxOrientation: "portrait" })}
-                >
-                  {labels.portrait}
-                </button>
-              </div>
+                value={
+                  selected.renderOptions.xlsxOrientation === "portrait" ? "portrait" : "landscape"
+                }
+                options={[
+                  { value: "landscape", label: labels.landscape },
+                  { value: "portrait", label: labels.portrait },
+                ]}
+                onChange={(xlsxOrientation) => onChangeRenderOptions({ xlsxOrientation })}
+              />
               <label className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
                 <span className="truncate">{labels.showSheetHeaders}</span>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  {...({ switch: "" } as Record<string, string>)}
-                  className="switch-input"
+                <Switch
                   checked={!!selected.renderOptions.xlsxHeaders}
-                  onChange={(event) => onChangeRenderOptions({ xlsxHeaders: event.target.checked })}
+                  onChange={(xlsxHeaders) => onChangeRenderOptions({ xlsxHeaders })}
                 />
               </label>
             </div>
@@ -502,24 +436,15 @@ export function PrintSettingsPanel({
               </strong>
               <span className="text-[11px] text-muted">{labels.fileOnlyHint}</span>
             </div>
-            <div className="segmented-track grid grid-cols-2 text-xs">
-              <button
-                type="button"
-                aria-pressed={selected.renderOptions.markdownDensity !== "compact"}
-                className={`h-7 ${selected.renderOptions.markdownDensity !== "compact" ? "active" : ""}`}
-                onClick={() => onChangeRenderOptions({ markdownDensity: "normal" })}
-              >
-                {labels.densityNormal}
-              </button>
-              <button
-                type="button"
-                aria-pressed={selected.renderOptions.markdownDensity === "compact"}
-                className={`h-7 ${selected.renderOptions.markdownDensity === "compact" ? "active" : ""}`}
-                onClick={() => onChangeRenderOptions({ markdownDensity: "compact" })}
-              >
-                {labels.densityCompact}
-              </button>
-            </div>
+            <SegmentedControl
+              aria-label={labels.markdownDensity}
+              value={selected.renderOptions.markdownDensity === "compact" ? "compact" : "normal"}
+              options={[
+                { value: "normal", label: labels.densityNormal },
+                { value: "compact", label: labels.densityCompact },
+              ]}
+              onChange={(markdownDensity) => onChangeRenderOptions({ markdownDensity })}
+            />
           </div>
         )}
 
@@ -529,24 +454,15 @@ export function PrintSettingsPanel({
               <strong className="font-semibold text-ink">{labels.documentOptions}</strong>
               <span className="text-[11px] text-muted">{labels.fileOnlyHint}</span>
             </div>
-            <div className="segmented-track grid grid-cols-2 text-xs">
-              <button
-                type="button"
-                aria-pressed={selected.renderOptions.imageSizing === "fit"}
-                className={`h-7 ${selected.renderOptions.imageSizing === "fit" ? "active" : ""}`}
-                onClick={() => onChangeRenderOptions({ imageSizing: "fit" })}
-              >
-                {labels.fit}
-              </button>
-              <button
-                type="button"
-                aria-pressed={selected.renderOptions.imageSizing === "actual"}
-                className={`h-7 ${selected.renderOptions.imageSizing === "actual" ? "active" : ""}`}
-                onClick={() => onChangeRenderOptions({ imageSizing: "actual" })}
-              >
-                {labels.actualSize}
-              </button>
-            </div>
+            <SegmentedControl
+              aria-label={labels.documentOptions}
+              value={selected.renderOptions.imageSizing}
+              options={[
+                { value: "fit", label: labels.fit },
+                { value: "actual", label: labels.actualSize },
+              ]}
+              onChange={(imageSizing) => onChangeRenderOptions({ imageSizing })}
+            />
           </div>
         )}
 
@@ -645,32 +561,25 @@ export function PrintSettingsPanel({
             {/* Paper Size */}
             <div className="px-2.5 py-2">
               <span className="block text-[11px] text-muted">{labels.paper}</span>
-              <div className="relative mt-1 flex items-center">
-                <Select
-                  aria-label={labels.paperSize}
-                  className="field-select h-6 w-full pr-4 text-xs font-semibold"
-                  value={settings.media}
-                  onValueChange={(value) => onChangeSetting({ media: value })}
-                >
-                  {(printerCapabilities?.media.length
-                    ? printerCapabilities.media
-                    : [
-                        { value: "A4", label: "A4", isDefault: true },
-                        { value: "Letter", label: "Letter", isDefault: false },
-                        { value: "Legal", label: "Legal", isDefault: false },
-                      ]
-                  ).map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </Select>
-                <ChevronDown
-                  size={12}
-                  className="pointer-events-none absolute right-0 text-muted"
-                  aria-hidden="true"
-                />
-              </div>
+              <Select
+                aria-label={labels.paperSize}
+                className="field-select mt-1 h-6 w-full text-xs font-semibold"
+                value={settings.media}
+                onValueChange={(value) => onChangeSetting({ media: value })}
+              >
+                {(printerCapabilities?.media.length
+                  ? printerCapabilities.media
+                  : [
+                      { value: "A4", label: "A4", isDefault: true },
+                      { value: "Letter", label: "Letter", isDefault: false },
+                      { value: "Legal", label: "Legal", isDefault: false },
+                    ]
+                ).map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
             </div>
           </div>
 
@@ -700,26 +609,19 @@ export function PrintSettingsPanel({
             {/* Color Mode */}
             <div className="px-2.5 py-2">
               <span className="block text-[11px] text-muted">{labels.colorMode}</span>
-              <div className="relative mt-1 flex items-center">
-                <Select
-                  aria-label={labels.colorMode}
-                  className="field-select h-6 w-full pr-4 text-xs font-semibold"
-                  value={effectiveColor}
-                  disabled={!colorSupported}
-                  onValueChange={(value) =>
-                    onChangeSetting({ color: value as PrintSettings["color"] })
-                  }
-                >
-                  <option value="auto">{labels.printerDefault}</option>
-                  {colorSupported && <option value="color">{labels.color}</option>}
-                  {colorSupported && <option value="grayscale">{labels.gray}</option>}
-                </Select>
-                <ChevronDown
-                  size={12}
-                  className="pointer-events-none absolute right-0 text-muted"
-                  aria-hidden="true"
-                />
-              </div>
+              <Select
+                aria-label={labels.colorMode}
+                className="field-select mt-1 h-6 w-full text-xs font-semibold"
+                value={effectiveColor}
+                disabled={!colorSupported}
+                onValueChange={(value) =>
+                  onChangeSetting({ color: value as PrintSettings["color"] })
+                }
+              >
+                <option value="auto">{labels.printerDefault}</option>
+                {colorSupported && <option value="color">{labels.color}</option>}
+                {colorSupported && <option value="grayscale">{labels.gray}</option>}
+              </Select>
             </div>
           </div>
 
@@ -727,27 +629,20 @@ export function PrintSettingsPanel({
             {/* Orientation */}
             <div className="px-2.5 py-2">
               <span className="block text-[11px] text-muted">{labels.orientation}</span>
-              <div className="relative mt-1 flex items-center">
-                <Select
-                  aria-label={labels.orientation}
-                  className="field-select h-6 w-full pr-4 text-xs font-semibold"
-                  value={settings.orientation}
-                  onValueChange={(value) =>
-                    onChangeSetting({
-                      orientation: value as PrintSettings["orientation"],
-                    })
-                  }
-                >
-                  <option value="auto">{labels.auto}</option>
-                  <option value="portrait">{labels.portrait}</option>
-                  <option value="landscape">{labels.landscape}</option>
-                </Select>
-                <ChevronDown
-                  size={12}
-                  className="pointer-events-none absolute right-0 text-muted"
-                  aria-hidden="true"
-                />
-              </div>
+              <Select
+                aria-label={labels.orientation}
+                className="field-select mt-1 h-6 w-full text-xs font-semibold"
+                value={settings.orientation}
+                onValueChange={(value) =>
+                  onChangeSetting({
+                    orientation: value as PrintSettings["orientation"],
+                  })
+                }
+              >
+                <option value="auto">{labels.auto}</option>
+                <option value="portrait">{labels.portrait}</option>
+                <option value="landscape">{labels.landscape}</option>
+              </Select>
             </div>
 
             {/* Scale + Tooltip */}
@@ -756,24 +651,17 @@ export function PrintSettingsPanel({
                 <span className="block text-[11px] text-muted">{labels.scale}</span>
                 <InfoTip text={labels.tipScale} label={labels.moreInfoAbout(labels.scale)} />
               </div>
-              <div className="relative mt-1 flex items-center">
-                <Select
-                  aria-label={labels.scale}
-                  className="field-select h-6 w-full pr-4 text-xs font-semibold"
-                  value={settings.scale}
-                  onValueChange={(value) =>
-                    onChangeSetting({ scale: value as PrintSettings["scale"] })
-                  }
-                >
-                  <option value="fit">{labels.fit}</option>
-                  <option value="actual">100%</option>
-                </Select>
-                <ChevronDown
-                  size={12}
-                  className="pointer-events-none absolute right-0 text-muted"
-                  aria-hidden="true"
-                />
-              </div>
+              <Select
+                aria-label={labels.scale}
+                className="field-select mt-1 h-6 w-full text-xs font-semibold"
+                value={settings.scale}
+                onValueChange={(value) =>
+                  onChangeSetting({ scale: value as PrintSettings["scale"] })
+                }
+              >
+                <option value="fit">{labels.fit}</option>
+                <option value="actual">100%</option>
+              </Select>
             </div>
           </div>
 
@@ -786,14 +674,10 @@ export function PrintSettingsPanel({
                 </label>
                 <InfoTip text={labels.tipCollate} label={labels.moreInfoAbout(labels.collate)} />
               </span>
-              <input
+              <Switch
                 id={`${idPrefix}-collate`}
-                type="checkbox"
-                role="switch"
-                {...({ switch: "" } as Record<string, string>)}
-                className="switch-input"
                 checked={settings.collate}
-                onChange={(event) => onChangeSetting({ collate: event.target.checked })}
+                onChange={(collate) => onChangeSetting({ collate })}
               />
             </div>
           )}
@@ -830,29 +714,22 @@ export function PrintSettingsPanel({
                   label={labels.moreInfoAbout(labels.pagesPerSheet)}
                 />
               </span>
-              <div className="relative w-28">
-                <Select
-                  aria-label={labels.pagesPerSheet}
-                  className="surface-button h-7 w-full pl-2 pr-6 text-xs"
-                  value={settings.pagesPerSheet}
-                  onValueChange={(value) =>
-                    onChangeSetting({
-                      pagesPerSheet: Number(value) as PrintSettings["pagesPerSheet"],
-                    })
-                  }
-                >
-                  {[1, 2, 4, 6, 9, 16].map((count) => (
-                    <option key={count} value={count}>
-                      {count}
-                    </option>
-                  ))}
-                </Select>
-                <ChevronDown
-                  size={12}
-                  className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted"
-                  aria-hidden="true"
-                />
-              </div>
+              <Select
+                aria-label={labels.pagesPerSheet}
+                className="surface-button h-7 w-28 px-2 text-xs"
+                value={settings.pagesPerSheet}
+                onValueChange={(value) =>
+                  onChangeSetting({
+                    pagesPerSheet: Number(value) as PrintSettings["pagesPerSheet"],
+                  })
+                }
+              >
+                {[1, 2, 4, 6, 9, 16].map((count) => (
+                  <option key={count} value={count}>
+                    {count}
+                  </option>
+                ))}
+              </Select>
             </div>
 
             <div className="flex items-center justify-between gap-2">
@@ -860,25 +737,18 @@ export function PrintSettingsPanel({
                 <span>{settings.pagesPerSheet > 1 ? labels.outputPageSet : labels.pageSet}</span>
                 <InfoTip text={labels.tipPageSet} label={labels.moreInfoAbout(labels.pageSet)} />
               </span>
-              <div className="relative w-28">
-                <Select
-                  aria-label={settings.pagesPerSheet > 1 ? labels.outputPageSet : labels.pageSet}
-                  className="surface-button h-7 w-full pl-2 pr-6 text-xs"
-                  value={settings.pageSet}
-                  onValueChange={(value) =>
-                    onChangeSetting({ pageSet: value as PrintSettings["pageSet"] })
-                  }
-                >
-                  <option value="all">{labels.allPages}</option>
-                  <option value="odd">{labels.oddPages}</option>
-                  <option value="even">{labels.evenPages}</option>
-                </Select>
-                <ChevronDown
-                  size={12}
-                  className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted"
-                  aria-hidden="true"
-                />
-              </div>
+              <Select
+                aria-label={settings.pagesPerSheet > 1 ? labels.outputPageSet : labels.pageSet}
+                className="surface-button h-7 w-28 px-2 text-xs"
+                value={settings.pageSet}
+                onValueChange={(value) =>
+                  onChangeSetting({ pageSet: value as PrintSettings["pageSet"] })
+                }
+              >
+                <option value="all">{labels.allPages}</option>
+                <option value="odd">{labels.oddPages}</option>
+                <option value="even">{labels.evenPages}</option>
+              </Select>
             </div>
 
             <div className="flex items-center justify-between gap-2 py-0.5 text-muted">
@@ -891,74 +761,54 @@ export function PrintSettingsPanel({
                   label={labels.moreInfoAbout(labels.reverseOrder)}
                 />
               </span>
-              <input
+              <Switch
                 id={`${idPrefix}-reverse`}
-                type="checkbox"
-                role="switch"
-                {...({ switch: "" } as Record<string, string>)}
-                className="switch-input"
                 checked={settings.reverse}
-                onChange={(event) => onChangeSetting({ reverse: event.target.checked })}
+                onChange={(reverse) => onChangeSetting({ reverse })}
               />
             </div>
 
             {!!printerCapabilities?.trays.length && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted">{labels.paperSource}</span>
-                <div className="relative w-32">
-                  <Select
-                    aria-label={labels.paperSource}
-                    className="surface-button h-7 w-full pl-2 pr-6 text-xs"
-                    value={settings.tray}
-                    onValueChange={(value) => onChangeSetting({ tray: value })}
-                  >
-                    <option value="">{labels.printerDefault}</option>
-                    {printerCapabilities.trays.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
-                  <ChevronDown
-                    size={12}
-                    className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted"
-                    aria-hidden="true"
-                  />
-                </div>
+                <Select
+                  aria-label={labels.paperSource}
+                  className="surface-button h-7 w-32 px-2 text-xs"
+                  value={settings.tray}
+                  onValueChange={(value) => onChangeSetting({ tray: value })}
+                >
+                  <option value="">{labels.printerDefault}</option>
+                  {printerCapabilities.trays.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
               </div>
             )}
 
             {!!printerCapabilities?.qualities.length && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted">{labels.printQuality}</span>
-                <div className="relative w-32">
-                  <Select
-                    aria-label={labels.printQuality}
-                    className="surface-button h-7 w-full pl-2 pr-6 text-xs"
-                    value={settings.quality}
-                    onValueChange={(value) =>
-                      onChangeSetting({ quality: value as PrintSettings["quality"] })
-                    }
-                  >
-                    <option value="printer">{labels.printerDefault}</option>
-                    {supportsPrinterChoice(printerCapabilities.qualities, ["Draft", "3"]) && (
-                      <option value="draft">{labels.qualityDraft}</option>
-                    )}
-                    {supportsPrinterChoice(printerCapabilities.qualities, ["Normal", "4"]) && (
-                      <option value="normal">{labels.qualityNormal}</option>
-                    )}
-                    {supportsPrinterChoice(printerCapabilities.qualities, [
-                      "High",
-                      "Best",
-                      "5",
-                    ]) && <option value="high">{labels.qualityHigh}</option>}
-                  </Select>
-                  <ChevronDown
-                    size={12}
-                    className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted"
-                    aria-hidden="true"
-                  />
-                </div>
+                <Select
+                  aria-label={labels.printQuality}
+                  className="surface-button h-7 w-32 px-2 text-xs"
+                  value={settings.quality}
+                  onValueChange={(value) =>
+                    onChangeSetting({ quality: value as PrintSettings["quality"] })
+                  }
+                >
+                  <option value="printer">{labels.printerDefault}</option>
+                  {supportsPrinterChoice(printerCapabilities.qualities, ["Draft", "3"]) && (
+                    <option value="draft">{labels.qualityDraft}</option>
+                  )}
+                  {supportsPrinterChoice(printerCapabilities.qualities, ["Normal", "4"]) && (
+                    <option value="normal">{labels.qualityNormal}</option>
+                  )}
+                  {supportsPrinterChoice(printerCapabilities.qualities, ["High", "Best", "5"]) && (
+                    <option value="high">{labels.qualityHigh}</option>
+                  )}
+                </Select>
               </div>
             )}
           </div>

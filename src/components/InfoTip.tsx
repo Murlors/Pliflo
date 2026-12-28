@@ -1,9 +1,26 @@
 import { CircleHelp } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-/** 无障碍 Toggletip：满足 WCAG 1.4.13（可悬停阅读、Esc/外部点击关闭）与 24px 触控目标。 */
-export function InfoTip({ text, label }: { text: string; label: string }) {
+type TipPopoverProps = {
+  trigger: ReactNode;
+  triggerClassName: string;
+  triggerLabel?: string;
+  popoverClassName?: string;
+  defaultSize?: { width: number; height: number };
+  children: ReactNode;
+};
+
+/** 无障碍悬停/点击浮层：满足 WCAG 1.4.13（可悬停阅读、Esc/外部点击/滚动关闭）。 */
+export function TipPopover({
+  trigger,
+  triggerClassName,
+  triggerLabel,
+  popoverClassName,
+  defaultSize,
+  children,
+}: TipPopoverProps) {
   const id = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -11,6 +28,9 @@ export function InfoTip({ text, label }: { text: string; label: string }) {
   const [open, setOpen] = useState(false);
   const [portalTarget, setPortalTarget] = useState<Element | null>(null);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+
+  const fallbackWidth = defaultSize?.width ?? 220;
+  const fallbackHeight = defaultSize?.height ?? 52;
 
   const cancelClose = useCallback(() => {
     if (closeTimerRef.current !== null) {
@@ -41,11 +61,11 @@ export function InfoTip({ text, label }: { text: string; label: string }) {
   useEffect(() => cancelClose, [cancelClose]);
 
   const updatePosition = useCallback(() => {
-    const trigger = triggerRef.current;
-    if (!trigger) return;
-    const rect = trigger.getBoundingClientRect();
-    const width = popoverRef.current?.offsetWidth ?? 220;
-    const height = popoverRef.current?.offsetHeight ?? 52;
+    const triggerEl = triggerRef.current;
+    if (!triggerEl) return;
+    const rect = triggerEl.getBoundingClientRect();
+    const width = popoverRef.current?.offsetWidth ?? fallbackWidth;
+    const height = popoverRef.current?.offsetHeight ?? fallbackHeight;
     const margin = 10;
     const left = Math.min(
       Math.max(margin, rect.left + rect.width / 2 - width / 2),
@@ -54,7 +74,7 @@ export function InfoTip({ text, label }: { text: string; label: string }) {
     const fitsAbove = rect.top - height - 8 >= margin;
     const top = fitsAbove ? rect.top - height - 6 : rect.bottom + 6;
     setCoords({ top, left });
-  }, []);
+  }, [fallbackHeight, fallbackWidth]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -89,8 +109,8 @@ export function InfoTip({ text, label }: { text: string; label: string }) {
       <button
         ref={triggerRef}
         type="button"
-        className="info-tip-trigger"
-        aria-label={label}
+        className={triggerClassName}
+        aria-label={triggerLabel}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onMouseEnter={show}
@@ -104,7 +124,7 @@ export function InfoTip({ text, label }: { text: string; label: string }) {
           else show();
         }}
       >
-        <CircleHelp size={12} aria-hidden="true" />
+        {trigger}
       </button>
       {open &&
         portalTarget &&
@@ -113,7 +133,7 @@ export function InfoTip({ text, label }: { text: string; label: string }) {
             ref={popoverRef}
             id={id}
             role="tooltip"
-            className="info-tip-popover"
+            className={`info-tip-popover${popoverClassName ? ` ${popoverClassName}` : ""}`}
             onMouseEnter={cancelClose}
             onMouseLeave={scheduleClose}
             style={
@@ -122,10 +142,23 @@ export function InfoTip({ text, label }: { text: string; label: string }) {
                 : { top: "-9999px", left: "-9999px", opacity: 0 }
             }
           >
-            {text}
+            {children}
           </div>,
           portalTarget,
         )}
     </span>
+  );
+}
+
+/** 无障碍 Toggletip：24px 触控目标的帮助图标入口。 */
+export function InfoTip({ text, label }: { text: string; label: string }) {
+  return (
+    <TipPopover
+      trigger={<CircleHelp size={12} aria-hidden="true" />}
+      triggerClassName="info-tip-trigger"
+      triggerLabel={label}
+    >
+      {text}
+    </TipPopover>
   );
 }

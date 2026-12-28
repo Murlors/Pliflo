@@ -1,8 +1,10 @@
-import { ChevronDown, RotateCcw, X } from "lucide-react";
+import { RotateCcw, X } from "lucide-react";
 import type { COPY } from "../app/i18n";
 import type { AppPreferences, Locale } from "../app/types";
 import { useDialogModal } from "../hooks/useDialogModal";
+import { SegmentedControl } from "./SegmentedControl";
 import { Select } from "./Select";
+import { Switch } from "./Switch";
 
 type AppSettingsDrawerProps = {
   labels: (typeof COPY)[keyof typeof COPY];
@@ -62,55 +64,31 @@ export function AppSettingsDrawer({
             <div className="field-card divide-y divide-line">
               <div className="flex items-center justify-between gap-3 px-3 py-2.5">
                 <span className="font-medium text-ink">{labels.theme}</span>
-                <div
-                  className="segmented-track grid grid-cols-3 gap-0.5 text-xs"
-                  role="group"
+                <SegmentedControl
                   aria-label={labels.theme}
-                >
-                  {(
-                    [
-                      ["system", labels.themeSystem],
-                      ["light", labels.themeLightLabel],
-                      ["dark", labels.themeDarkLabel],
-                    ] as const
-                  ).map(([value, text]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={preferences.theme === value}
-                      className={`h-6.5 px-2 ${preferences.theme === value ? "active" : ""}`}
-                      onClick={() => onPreferencesChange({ theme: value })}
-                    >
-                      {text}
-                    </button>
-                  ))}
-                </div>
+                  itemClassName="h-6.5 px-2"
+                  value={preferences.theme}
+                  options={[
+                    { value: "system", label: labels.themeSystem },
+                    { value: "light", label: labels.themeLightLabel },
+                    { value: "dark", label: labels.themeDarkLabel },
+                  ]}
+                  onChange={(theme) => onPreferencesChange({ theme })}
+                />
               </div>
 
               <div className="flex items-center justify-between gap-3 px-3 py-2.5">
                 <span className="font-medium text-ink">{labels.languageLabel}</span>
-                <div
-                  className="segmented-track grid grid-cols-2 gap-0.5 text-xs"
-                  role="group"
+                <SegmentedControl
                   aria-label={labels.languageLabel}
-                >
-                  <button
-                    type="button"
-                    aria-pressed={locale === "zh-CN"}
-                    className={`h-6.5 px-2.5 ${locale === "zh-CN" ? "active" : ""}`}
-                    onClick={() => onLocaleChange("zh-CN")}
-                  >
-                    {labels.chinese}
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={locale === "en"}
-                    className={`h-6.5 px-2.5 ${locale === "en" ? "active" : ""}`}
-                    onClick={() => onLocaleChange("en")}
-                  >
-                    {labels.english}
-                  </button>
-                </div>
+                  itemClassName="h-6.5 px-2.5"
+                  value={locale}
+                  options={[
+                    { value: "zh-CN", label: labels.chinese },
+                    { value: "en", label: labels.english },
+                  ]}
+                  onChange={onLocaleChange}
+                />
               </div>
             </div>
           </section>
@@ -120,26 +98,19 @@ export function AppSettingsDrawer({
             <h3 className="m-0 text-xs font-semibold text-muted">{labels.printingBehavior}</h3>
             <div className="field-card flex items-center justify-between gap-3 px-3 py-2.5">
               <span className="font-medium text-ink">{labels.printerPreference}</span>
-              <div className="relative min-w-32">
-                <Select
-                  aria-label={labels.printerPreference}
-                  className="surface-button h-7.5 w-full pl-2.5 pr-7 text-xs"
-                  value={preferences.printerPreference}
-                  onValueChange={(value) =>
-                    onPreferencesChange({
-                      printerPreference: value as AppPreferences["printerPreference"],
-                    })
-                  }
-                >
-                  <option value="system">{labels.useSystemPrinter}</option>
-                  <option value="last">{labels.useLastPrinter}</option>
-                </Select>
-                <ChevronDown
-                  size={12}
-                  className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted"
-                  aria-hidden="true"
-                />
-              </div>
+              <Select
+                aria-label={labels.printerPreference}
+                className="surface-button h-7.5 min-w-32 px-2.5 text-xs"
+                value={preferences.printerPreference}
+                onValueChange={(value) =>
+                  onPreferencesChange({
+                    printerPreference: value as AppPreferences["printerPreference"],
+                  })
+                }
+              >
+                <option value="system">{labels.useSystemPrinter}</option>
+                <option value="last">{labels.useLastPrinter}</option>
+              </Select>
             </div>
           </section>
 
@@ -154,39 +125,28 @@ export function AppSettingsDrawer({
                     {labels.restoreBatchHint}
                   </small>
                 </span>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  {...({ switch: "" } as Record<string, string>)}
-                  className="switch-input"
+                <Switch
                   checked={preferences.restoreBatch}
-                  onChange={(event) => onPreferencesChange({ restoreBatch: event.target.checked })}
+                  onChange={(restoreBatch) => onPreferencesChange({ restoreBatch })}
                 />
               </label>
 
               <div className="flex items-center justify-between gap-3 px-3 py-2.5">
                 <span className="font-medium text-ink">{labels.historyRetention}</span>
-                <div className="relative min-w-32">
-                  <Select
-                    aria-label={labels.historyRetention}
-                    className="surface-button h-7.5 w-full pl-2.5 pr-7 text-xs"
-                    value={preferences.historyRetention}
-                    onValueChange={(value) =>
-                      onPreferencesChange({
-                        historyRetention: value as AppPreferences["historyRetention"],
-                      })
-                    }
-                  >
-                    <option value="session">{labels.historySession}</option>
-                    <option value="30d">{labels.history30d}</option>
-                    <option value="forever">{labels.historyForever}</option>
-                  </Select>
-                  <ChevronDown
-                    size={12}
-                    className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted"
-                    aria-hidden="true"
-                  />
-                </div>
+                <Select
+                  aria-label={labels.historyRetention}
+                  className="surface-button h-7.5 min-w-32 px-2.5 text-xs"
+                  value={preferences.historyRetention}
+                  onValueChange={(value) =>
+                    onPreferencesChange({
+                      historyRetention: value as AppPreferences["historyRetention"],
+                    })
+                  }
+                >
+                  <option value="session">{labels.historySession}</option>
+                  <option value="30d">{labels.history30d}</option>
+                  <option value="forever">{labels.historyForever}</option>
+                </Select>
               </div>
 
               <div className="p-2.5">

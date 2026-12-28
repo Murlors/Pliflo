@@ -20,10 +20,6 @@
   border-radius: var(--radius-card);
 }
 
-.field-card.is-error {
-  border-color: var(--status-err-fg);
-}
-
 .context-card {
   background: var(--surface);
   border: 1px solid var(--accent-line);

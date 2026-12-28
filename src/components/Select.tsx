@@ -9,7 +9,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 
 type Option = { value: string; children: ReactNode; disabled?: boolean };
 
@@ -74,9 +74,7 @@ export function Select({
 
   useLayoutEffect(() => {
     if (!open || !trigger.current) return;
-    const anchor =
-      trigger.current.closest<HTMLElement>("[data-select-anchor]") ??
-      trigger.current.parentElement!;
+    const anchor = trigger.current.closest<HTMLElement>("[data-select-anchor]") ?? trigger.current;
     const rect = anchor.getBoundingClientRect();
     const maxAllowedWidth = Math.min(Math.max(rect.width, 460), window.innerWidth - 16);
     const minWidth = Math.min(Math.max(rect.width, 180), maxAllowedWidth);
@@ -112,7 +110,7 @@ export function Select({
     const outside = (event: PointerEvent) => {
       if (
         !menu.current?.contains(event.target as Node) &&
-        !trigger.current?.parentElement?.contains(event.target as Node)
+        !trigger.current?.contains(event.target as Node)
       )
         close();
     };
@@ -148,7 +146,7 @@ export function Select({
       <button
         ref={trigger}
         type="button"
-        className={`select-trigger min-w-0 truncate text-left ${className ?? ""}`}
+        className={`select-trigger flex min-w-0 items-center justify-between gap-1 text-left ${className ?? ""}`}
         role="combobox"
         aria-label={label}
         aria-haspopup="listbox"
@@ -223,7 +221,10 @@ export function Select({
           }
         }}
       >
-        {options[selected]?.children ?? (String(value) || "—")}
+        <span className="min-w-0 flex-1 truncate">
+          {options[selected]?.children ?? (String(value) || "—")}
+        </span>
+        <ChevronDown size={12} className="shrink-0 text-muted" aria-hidden="true" />
       </button>
       {open &&
         portal &&

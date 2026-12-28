@@ -1,5 +1,12 @@
 import type { COPY } from "../app/i18n";
 import type { PrintSettings, PrinterCapabilities } from "../app/types";
+import {
+  formatColorLabel,
+  formatDuplexLabel,
+  formatOrientationLabel,
+  formatQualityLabel,
+  formatTrayLabel,
+} from "../lib/print";
 
 export function PrintSummary({
   settings,
@@ -10,13 +17,8 @@ export function PrintSummary({
   labels: (typeof COPY)[keyof typeof COPY];
   capabilities?: PrinterCapabilities | null;
 }) {
-  const duplex =
-    settings.duplex === "none"
-      ? labels.singleSided
-      : `${labels.twoSided} · ${settings.duplex === "long" ? labels.longEdge : labels.shortEdge}`;
-  const tray =
-    capabilities?.trays.find((option) => option.value === settings.tray)?.label ??
-    (settings.tray || labels.printerDefault);
+  const duplex = formatDuplexLabel(settings.duplex, labels, true);
+  const tray = formatTrayLabel(settings.tray, capabilities) || labels.printerDefault;
 
   return (
     <span className="block text-xs leading-relaxed text-muted break-words">
@@ -26,19 +28,14 @@ export function PrintSummary({
       {settings.media} · {labels.pageRange}: {settings.pageRange || labels.allPages}
       {` · ${labels.pagesPerSheet}: ${settings.pagesPerSheet}`}
       <br />
-      {labels.color}:{" "}
-      {settings.color === "auto"
-        ? labels.printerDefault
-        : settings.color === "color"
-          ? labels.color
-          : labels.gray}
-      {` · ${settings.orientation === "auto" ? labels.auto : settings.orientation === "portrait" ? labels.portrait : labels.landscape}`}
+      {labels.color}: {formatColorLabel(settings.color, labels)}
+      {` · ${formatOrientationLabel(settings.orientation, labels)}`}
       {` · ${settings.scale === "fit" ? labels.fit : labels.actualSize}`}
       {settings.pageSet !== "all" &&
         ` · ${settings.pageSet === "odd" ? labels.oddPages : labels.evenPages}`}
       {settings.reverse && ` · ${labels.reverseOrder}`}
       {settings.quality !== "printer" &&
-        ` · ${labels.printQuality}: ${settings.quality === "draft" ? labels.qualityDraft : settings.quality === "normal" ? labels.qualityNormal : labels.qualityHigh}`}
+        ` · ${labels.printQuality}: ${formatQualityLabel(settings.quality, labels)}`}
     </span>
   );
 }

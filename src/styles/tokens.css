@@ -51,50 +51,6 @@
   --scrollbar-track: transparent;
 }
 
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
-    color-scheme: light;
-    --canvas: #e7e9ec;
-    --island: #f7f8f9;
-    --surface: #ffffff;
-    --surface-hover: #eef0f4;
-    --line: rgba(20, 22, 26, 0.08);
-    --line-strong: rgba(20, 22, 26, 0.15);
-    --island-edge: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-
-    --ink: #14161a;
-    --muted: #545a66;
-
-    --accent: #175cd3;
-    --accent-hover: #144fb8;
-    --accent-ink: #ffffff;
-    --accent-soft: rgba(23, 92, 211, 0.09);
-    --accent-line: rgba(23, 92, 211, 0.34);
-    --accent-text: #175cd3;
-    --row-selected-bg: #e3eaf6;
-
-    --status-ok-fg: #176134;
-    --status-ok-bg: #dff2e6;
-    --status-ok-line: rgba(23, 97, 52, 0.22);
-
-    --status-warn-fg: #855100;
-    --status-warn-bg: #faecd2;
-    --status-warn-line: rgba(133, 81, 0, 0.22);
-
-    --status-err-fg: #a8221b;
-    --status-err-bg: #fde4e2;
-    --status-err-line: rgba(168, 34, 27, 0.24);
-
-    --scrim: rgba(15, 23, 42, 0.32);
-    --paper-shadow: 0 18px 40px rgba(15, 23, 42, 0.13), 0 1px 4px rgba(15, 23, 42, 0.08);
-    --popover-shadow: 0 6px 16px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.08);
-    --dialog-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
-
-    --scrollbar-thumb: rgba(84, 90, 102, 0.32);
-    --scrollbar-thumb-hover: rgba(84, 90, 102, 0.52);
-  }
-}
-
 :root[data-theme="dark"],
 .app-shell[data-theme="dark"] {
   color-scheme: dark;

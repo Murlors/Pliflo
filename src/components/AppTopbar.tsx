@@ -1,7 +1,8 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Archive, ChevronDown, Printer, RefreshCw, Settings2 } from "lucide-react";
+import { Archive, Printer, RefreshCw, Settings2 } from "lucide-react";
 import type { COPY } from "../app/i18n";
 import type { PrinterInfo, PrinterStatus } from "../app/types";
+import { isPrinterOffline } from "../lib/printer-status";
 import { Select } from "./Select";
 
 type AppTopbarProps = {
@@ -38,9 +39,7 @@ export function AppTopbar({
   const isMac = isMacPlatform();
   const detected =
     printers.find((printer) => printer.name === selectedPrinter)?.state === "detected";
-  const isOffline = printerStatus?.reasons.some(
-    (reason) => reason.replace(/-(report|warning|error)$/, "") === "offline",
-  );
+  const isOffline = isPrinterOffline(printerStatus);
   const hasFault =
     isOffline ||
     printerStatus?.state === "stopped" ||
@@ -106,28 +105,21 @@ export function AppTopbar({
       >
         <span className={`status-dot ${healthColorClass}`} title={healthTitle} aria-hidden="true" />
         <Printer size={13} className="shrink-0 text-muted" aria-hidden="true" />
-        <div className="relative flex min-w-0 flex-1 items-center">
-          <Select
-            className="w-full pr-4 text-xs font-medium"
-            aria-label={labels.printer}
-            value={selectedPrinter}
-            disabled={locked}
-            onValueChange={onPrinterChange}
-          >
-            {!printers.length && <option value="">{labels.noPrinters}</option>}
-            {printers.map((printer) => (
-              <option key={printer.name} value={printer.name}>
-                {printer.name}
-                {printer.isDefault ? ` (${labels.defaultPrinter})` : ""}
-              </option>
-            ))}
-          </Select>
-          <ChevronDown
-            size={12}
-            className="pointer-events-none absolute right-0 text-muted"
-            aria-hidden="true"
-          />
-        </div>
+        <Select
+          className="min-w-0 flex-1 text-xs font-medium"
+          aria-label={labels.printer}
+          value={selectedPrinter}
+          disabled={locked}
+          onValueChange={onPrinterChange}
+        >
+          {!printers.length && <option value="">{labels.noPrinters}</option>}
+          {printers.map((printer) => (
+            <option key={printer.name} value={printer.name}>
+              {printer.name}
+              {printer.isDefault ? ` (${labels.defaultPrinter})` : ""}
+            </option>
+          ))}
+        </Select>
         <button
           className="grid size-5.5 shrink-0 place-items-center rounded text-muted transition-colors hover:text-ink"
           type="button"
