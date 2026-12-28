@@ -33,6 +33,17 @@ external dynamic libraries and declare macOS 11.0 as their minimum version;
 consult each release for its actual requirement. Builds are ad-hoc signed and
 not notarized unless release signing is configured.
 
+If macOS blocks the first launch with _"Apple could not verify Pliflo.app"_, drag
+`Pliflo.app` into `Applications` first, then do either of the following once:
+
+1. **System Settings (recommended):** click **Done** on the alert → open **System
+   Settings → Privacy & Security** → scroll to **Security** → click **Open Anyway**.
+2. **Terminal:**
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Pliflo.app
+   ```
+
 ## What Pliflo does
 
 - Import PDF, DOCX, PPTX, XLSX, Markdown and common images by file picker or drag and drop.

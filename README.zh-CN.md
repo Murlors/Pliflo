@@ -25,6 +25,15 @@ Windows 11 x64 实验版提供 `x64-setup.exe` 安装器和 `x64-portable.exe` �
 
 自 v2.0.0 起，两种架构发布包均为零外部动态库的纯 Rust 构建，声明最低 macOS 11.0（各版本实际要求请以对应发布说明为准）。未配置正式签名时，构建使用临时签名且未经 Apple 公证，首次打开可能出现 Gatekeeper 提示。
 
+如果 macOS 提示「Apple 无法验证 “Pliflo.app”」，请先将 `Pliflo.app` 拖入「应用程序（Applications）」，然后任选以下一种方式处理（仅首次需要）：
+
+1. **系统设置（推荐）**：点击弹窗中的「完成」→ 打开 **系统设置 → 隐私与安全性** → 滚到底部「安全性」→ 点击 **仍要打开** 并验证密码或触控 ID。
+2. **终端命令**：
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Pliflo.app
+   ```
+
 ## 主要功能
 
 - 通过文件选择或拖放导入文档，搜索和调整批次顺序。
