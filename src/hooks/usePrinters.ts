@@ -4,7 +4,6 @@ import type { AppPreferences, PrinterCapabilities, PrinterInfo, PrinterStatus } 
 
 type ScopedState<T> = {
   printer: string;
-  refresh: number;
   value: T;
 };
 
@@ -20,6 +19,7 @@ export function usePrinters(
   const [statusState, setStatusState] = useState<ScopedState<PrinterStatus> | null>(null);
   const [unavailablePrinter, setUnavailablePrinter] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
+  const [refreshingPrinters, setRefreshingPrinters] = useState(false);
   const onErrorRef = useRef(onError);
   const onCapabilitiesRef = useRef(onCapabilities);
 
@@ -29,6 +29,7 @@ export function usePrinters(
   }, [onCapabilities, onError]);
 
   const refreshPrinters = useCallback(async () => {
+    setRefreshingPrinters(true);
     setRefreshToken((value) => value + 1);
     try {
       const result = await invoke<PrinterInfo[]>("list_printers");
@@ -43,6 +44,8 @@ export function usePrinters(
       });
     } catch (error) {
       onErrorRef.current(String(error));
+    } finally {
+      setRefreshingPrinters(false);
     }
   }, [printerPreference]);
 
@@ -66,7 +69,7 @@ export function usePrinters(
     void invoke<PrinterCapabilities>("get_printer_capabilities", { printer: selectedPrinter })
       .then((value) => {
         if (!cancelled) {
-          setCapabilitiesState({ printer: selectedPrinter, refresh: refreshToken, value });
+          setCapabilitiesState({ printer: selectedPrinter, value });
           onCapabilitiesRef.current?.(value);
         }
       })
@@ -92,7 +95,7 @@ export function usePrinters(
           printer: selectedPrinter,
         });
         if (!cancelled) {
-          setStatusState({ printer: selectedPrinter, refresh: refreshToken, value });
+          setStatusState({ printer: selectedPrinter, value });
           setUnavailablePrinter((current) => (current === selectedPrinter ? null : current));
         }
       } catch {
@@ -107,10 +110,9 @@ export function usePrinters(
     };
   }, [selectedPrinter, refreshToken]);
 
+  // 同一台打印机刷新期间保留上次有效能力，避免右侧参数面板瞬间闪灰塌缩；仅切换打印机或拉取失败时清空。
   const printerCapabilities =
-    capabilitiesState?.printer === selectedPrinter && capabilitiesState.refresh === refreshToken
-      ? capabilitiesState.value
-      : null;
+    capabilitiesState?.printer === selectedPrinter ? capabilitiesState.value : null;
 
   const printerStatus = statusState?.printer === selectedPrinter ? statusState.value : null;
   const printerStatusUnavailable = unavailablePrinter === selectedPrinter;
@@ -121,6 +123,7 @@ export function usePrinters(
     printerCapabilities,
     printerStatus,
     printerStatusUnavailable,
+    refreshingPrinters,
     refreshPrinters,
     selectPrinter,
   };
