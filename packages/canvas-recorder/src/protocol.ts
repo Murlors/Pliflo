@@ -110,15 +110,6 @@ export interface FontResource {
   style: "normal" | "italic";
   bytes: Uint8Array;
 }
-export interface PageRecording extends CanvasRecording {
-  version: 1;
-  index: number;
-  sourcePages: number;
-  size: PageSize;
-  width: number;
-  height: number;
-  reference?: string;
-}
 
 const VALID_LINE_CAPS = new Set(["butt", "round", "square"]);
 const VALID_LINE_JOINS = new Set(["round", "bevel", "miter"]);
@@ -335,24 +326,4 @@ export function canvasCommand(op: string, args: unknown[], state: CanvasState): 
   }
   if (!valid) throw new Error(`Invalid Canvas arguments: ${op}`);
   return { op, args, state } as CanvasCommand;
-}
-
-export function validatePageGeometry(
-  page: Pick<PageRecording, "index" | "sourcePages" | "size" | "width" | "height">,
-): void {
-  if (
-    !Number.isSafeInteger(page.index) ||
-    page.index < 0 ||
-    !Number.isSafeInteger(page.sourcePages) ||
-    page.index >= page.sourcePages ||
-    !finite(page.size.widthPt) ||
-    page.size.widthPt <= 0 ||
-    !finite(page.size.heightPt) ||
-    page.size.heightPt <= 0 ||
-    !Number.isSafeInteger(page.width) ||
-    page.width <= 0 ||
-    !Number.isSafeInteger(page.height) ||
-    page.height <= 0
-  )
-    throw new Error("Invalid page geometry");
 }

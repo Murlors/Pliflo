@@ -2,11 +2,13 @@ import { DEFAULT_RENDER_OPTIONS, DEFAULT_SETTINGS } from "../app/constants";
 import type { COPY } from "../app/i18n";
 import type {
   DocumentInfo,
+  JobState,
   Locale,
   PrinterCapabilities,
   PrinterOption,
   PrintPreset,
   PrintSettings,
+  PrintStatus,
   QueueItem,
 } from "../app/types";
 
@@ -17,26 +19,38 @@ export const canRetryJob = (item: QueueItem) => ["failed", "cancelled"].includes
 
 export const isEditableItem = (item: QueueItem) => item.state === "queued" || canRetryJob(item);
 
-/** 与 Rust 端 normalize_page_range 保持一致的实时页码校验。 */
-export function isValidPageRange(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (!trimmed) return true;
+export const isTerminalState = (state: JobState | PrintStatus["state"]) =>
+  state === "completed" || state === "cancelled" || state === "failed" || state === "unconfirmed";
 
+/** 解析页码区间为闭区间数组；空字符串返回空数组（全部页），语法或数值非法返回 null。 */
+function parsePageRange(raw: string): Array<[number, number]> | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+
+  const intervals: Array<[number, number]> = [];
   for (const rawPart of trimmed.split(",")) {
     const part = rawPart.trim();
-    if (!part) return false;
+    if (!part) return null;
     const single = part.match(/^(\d+)$/);
     if (single) {
-      if (Number(single[1]) < 1) return false;
+      const page = Number(single[1]);
+      if (page < 1) return null;
+      intervals.push([page, page]);
       continue;
     }
     const interval = part.match(/^(\d+)\s*-\s*(\d+)$/);
-    if (!interval) return false;
+    if (!interval) return null;
     const start = Number(interval[1]);
     const end = Number(interval[2]);
-    if (start < 1 || end < 1 || start > end) return false;
+    if (start < 1 || end < 1 || start > end) return null;
+    intervals.push([start, end]);
   }
-  return true;
+  return intervals;
+}
+
+/** 与 Rust 端 normalize_page_range 保持一致的实时页码校验。 */
+export function isValidPageRange(raw: string): boolean {
+  return parsePageRange(raw) !== null;
 }
 
 export function diffSettings(settings: PrintSettings, base: PrintSettings): Partial<PrintSettings> {
@@ -47,10 +61,6 @@ export function diffSettings(settings: PrintSettings, base: PrintSettings): Part
     }
   }
   return overrides;
-}
-
-export function hasCustomOverrides(item: QueueItem): boolean {
-  return !!item.overrides && Object.keys(item.overrides).length > 0;
 }
 
 export function overrideCount(item: QueueItem): number {
@@ -182,6 +192,47 @@ export function normalizeSettingsForCapabilities(
   return next;
 }
 
+export function formatDuplexLabel(
+  duplex: PrintSettings["duplex"],
+  labels: (typeof COPY)[keyof typeof COPY],
+  prefixed = false,
+): string {
+  if (duplex === "none") return labels.singleSided;
+  const edge = duplex === "long" ? labels.longEdge : labels.shortEdge;
+  return prefixed ? `${labels.twoSided} · ${edge}` : edge;
+}
+
+export function formatColorLabel(
+  color: PrintSettings["color"],
+  labels: (typeof COPY)[keyof typeof COPY],
+): string {
+  if (color === "auto") return labels.printerDefault;
+  return color === "color" ? labels.color : labels.gray;
+}
+
+export function formatOrientationLabel(
+  orientation: PrintSettings["orientation"],
+  labels: (typeof COPY)[keyof typeof COPY],
+): string {
+  if (orientation === "portrait") return labels.portrait;
+  if (orientation === "landscape") return labels.landscape;
+  return labels.auto;
+}
+
+export function formatQualityLabel(
+  quality: PrintSettings["quality"],
+  labels: (typeof COPY)[keyof typeof COPY],
+): string {
+  if (quality === "draft") return labels.qualityDraft;
+  if (quality === "high") return labels.qualityHigh;
+  if (quality === "normal") return labels.qualityNormal;
+  return labels.printerDefault;
+}
+
+export function formatTrayLabel(tray: string, capabilities?: PrinterCapabilities | null): string {
+  return capabilities?.trays.find((option) => option.value === tray)?.label ?? tray;
+}
+
 export function summarizeOverrides(
   item: QueueItem,
   labels: (typeof COPY)[keyof typeof COPY],
@@ -190,24 +241,8 @@ export function summarizeOverrides(
   if (!overrides) return "";
   const parts: string[] = [];
   if (overrides.media !== undefined) parts.push(item.settings.media);
-  if (overrides.duplex !== undefined) {
-    parts.push(
-      item.settings.duplex === "none"
-        ? labels.singleSided
-        : item.settings.duplex === "long"
-          ? labels.longEdge
-          : labels.shortEdge,
-    );
-  }
-  if (overrides.color !== undefined) {
-    parts.push(
-      item.settings.color === "auto"
-        ? labels.printerDefault
-        : item.settings.color === "color"
-          ? labels.color
-          : labels.gray,
-    );
-  }
+  if (overrides.duplex !== undefined) parts.push(formatDuplexLabel(item.settings.duplex, labels));
+  if (overrides.color !== undefined) parts.push(formatColorLabel(item.settings.color, labels));
   if (overrides.copies !== undefined) parts.push(labels.copiesSummary(item.settings.copies));
   if (overrides.collate !== undefined && item.settings.copies > 1) {
     parts.push(item.settings.collate ? labels.collated : labels.uncollated);
@@ -220,13 +255,7 @@ export function summarizeOverrides(
     parts.push(item.settings.scale === "fit" ? labels.fit : "100%");
   }
   if (overrides.orientation !== undefined) {
-    parts.push(
-      item.settings.orientation === "portrait"
-        ? labels.portrait
-        : item.settings.orientation === "landscape"
-          ? labels.landscape
-          : labels.auto,
-    );
+    parts.push(formatOrientationLabel(item.settings.orientation, labels));
   }
   return parts.slice(0, 3).join(" · ");
 }
@@ -277,26 +306,14 @@ function countPrintableSides(item: QueueItem) {
   // CUPS page ranges address output pages. number-up groups document pages first,
   // so range and odd/even filtering must use the resulting output-page indexes.
   const outputPages = Math.ceil(item.pages / item.settings.pagesPerSheet);
+  const intervals = parsePageRange(item.settings.pageRange);
+  if (!intervals) return null;
+
   const pageNumbers = new Set<number>();
-  const range = item.settings.pageRange.trim();
-  if (!range) {
+  if (!intervals.length) {
     for (let page = 1; page <= outputPages; page += 1) pageNumbers.add(page);
   } else {
-    for (const rawPart of range.split(",")) {
-      const part = rawPart.trim();
-      if (!part) return null;
-      const single = part.match(/^(\d+)$/);
-      const interval = part.match(/^(\d+)\s*-\s*(\d+)$/);
-      if (single) {
-        const page = Number(single[1]);
-        if (page < 1) return null;
-        if (page <= outputPages) pageNumbers.add(page);
-        continue;
-      }
-      if (!interval) return null;
-      const start = Number(interval[1]);
-      const end = Number(interval[2]);
-      if (start < 1 || end < 1 || start > end) return null;
+    for (const [start, end] of intervals) {
       for (let page = start; page <= Math.min(outputPages, end); page += 1) {
         pageNumbers.add(page);
       }

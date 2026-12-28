@@ -1,6 +1,10 @@
 import { DEFAULT_PREFERENCES, DEFAULT_RENDER_OPTIONS, DEFAULT_SETTINGS } from "../app/constants";
 import type { AppPreferences, Locale, PrintPreset, PrintSettings, QueueItem } from "../app/types";
 
+function pickOne<T>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return allowed.includes(value as T) ? (value as T) : fallback;
+}
+
 export function loadInitialLocale(): Locale {
   const saved = localStorage.getItem("pliflo-locale");
   if (saved === "en" || saved === "zh-CN") return saved;
@@ -12,26 +16,27 @@ export function loadPreferences(): AppPreferences {
     const parsed = JSON.parse(
       localStorage.getItem("pliflo-preferences") ?? "{}",
     ) as Partial<AppPreferences>;
-    const legacyTheme = localStorage.getItem("pliflo-theme");
+    const legacyTheme = pickOne(
+      localStorage.getItem("pliflo-theme"),
+      ["light", "dark"] as const,
+      DEFAULT_PREFERENCES.theme,
+    );
     return {
-      theme:
-        parsed.theme === "system" || parsed.theme === "light" || parsed.theme === "dark"
-          ? parsed.theme
-          : legacyTheme === "light" || legacyTheme === "dark"
-            ? legacyTheme
-            : DEFAULT_PREFERENCES.theme,
-      printerPreference:
-        parsed.printerPreference === "last" ? "last" : DEFAULT_PREFERENCES.printerPreference,
+      theme: pickOne(parsed.theme, ["system", "light", "dark"] as const, legacyTheme),
+      printerPreference: pickOne(
+        parsed.printerPreference,
+        ["system", "last"] as const,
+        DEFAULT_PREFERENCES.printerPreference,
+      ),
       restoreBatch:
         typeof parsed.restoreBatch === "boolean"
           ? parsed.restoreBatch
           : DEFAULT_PREFERENCES.restoreBatch,
-      historyRetention:
-        parsed.historyRetention === "session" ||
-        parsed.historyRetention === "30d" ||
-        parsed.historyRetention === "forever"
-          ? parsed.historyRetention
-          : DEFAULT_PREFERENCES.historyRetention,
+      historyRetention: pickOne(
+        parsed.historyRetention,
+        ["session", "30d", "forever"] as const,
+        DEFAULT_PREFERENCES.historyRetention,
+      ),
     };
   } catch {
     return DEFAULT_PREFERENCES;
@@ -68,49 +73,32 @@ export function loadStoredBatchSettings(): PrintSettings {
     ) as Partial<PrintSettings>;
     return {
       ...DEFAULT_SETTINGS,
-      duplex:
-        parsed.duplex === "none" || parsed.duplex === "long" || parsed.duplex === "short"
-          ? parsed.duplex
-          : DEFAULT_SETTINGS.duplex,
-      color:
-        parsed.color === "auto" || parsed.color === "color" || parsed.color === "grayscale"
-          ? parsed.color
-          : DEFAULT_SETTINGS.color,
-      orientation:
-        parsed.orientation === "auto" ||
-        parsed.orientation === "portrait" ||
-        parsed.orientation === "landscape"
-          ? parsed.orientation
-          : DEFAULT_SETTINGS.orientation,
+      duplex: pickOne(parsed.duplex, ["none", "long", "short"] as const, DEFAULT_SETTINGS.duplex),
+      color: pickOne(parsed.color, ["auto", "color", "grayscale"] as const, DEFAULT_SETTINGS.color),
+      orientation: pickOne(
+        parsed.orientation,
+        ["auto", "portrait", "landscape"] as const,
+        DEFAULT_SETTINGS.orientation,
+      ),
       media:
         typeof parsed.media === "string" && parsed.media.trim()
           ? parsed.media
           : DEFAULT_SETTINGS.media,
-      scale:
-        parsed.scale === "fit" || parsed.scale === "actual" ? parsed.scale : DEFAULT_SETTINGS.scale,
-      pagesPerSheet:
-        parsed.pagesPerSheet === 1 ||
-        parsed.pagesPerSheet === 2 ||
-        parsed.pagesPerSheet === 4 ||
-        parsed.pagesPerSheet === 6 ||
-        parsed.pagesPerSheet === 9 ||
-        parsed.pagesPerSheet === 16
-          ? parsed.pagesPerSheet
-          : DEFAULT_SETTINGS.pagesPerSheet,
+      scale: pickOne(parsed.scale, ["fit", "actual"] as const, DEFAULT_SETTINGS.scale),
+      pagesPerSheet: pickOne(
+        parsed.pagesPerSheet,
+        [1, 2, 4, 6, 9, 16] as const,
+        DEFAULT_SETTINGS.pagesPerSheet,
+      ),
       reverse: typeof parsed.reverse === "boolean" ? parsed.reverse : DEFAULT_SETTINGS.reverse,
       collate: typeof parsed.collate === "boolean" ? parsed.collate : DEFAULT_SETTINGS.collate,
-      pageSet:
-        parsed.pageSet === "all" || parsed.pageSet === "odd" || parsed.pageSet === "even"
-          ? parsed.pageSet
-          : DEFAULT_SETTINGS.pageSet,
+      pageSet: pickOne(parsed.pageSet, ["all", "odd", "even"] as const, DEFAULT_SETTINGS.pageSet),
       tray: typeof parsed.tray === "string" ? parsed.tray : DEFAULT_SETTINGS.tray,
-      quality:
-        parsed.quality === "printer" ||
-        parsed.quality === "draft" ||
-        parsed.quality === "normal" ||
-        parsed.quality === "high"
-          ? parsed.quality
-          : DEFAULT_SETTINGS.quality,
+      quality: pickOne(
+        parsed.quality,
+        ["printer", "draft", "normal", "high"] as const,
+        DEFAULT_SETTINGS.quality,
+      ),
       copies: 1,
       pageRange: "",
     };

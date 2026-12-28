@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { PrintStatus, QueueItem } from "../app/types";
-import { isActiveJob } from "../lib/print";
+import { isActiveJob, isTerminalState } from "../lib/print";
 
 function sameStringArray(a?: string[], b?: string[]) {
   if (a === b) return true;
@@ -44,9 +44,7 @@ export function useJobPolling(
                 if (candidate.systemJobId !== jobId || !isActiveJob(candidate)) return candidate;
                 const nextState = status.state === "unknown" ? candidate.state : status.state;
                 const nextUnavailable = status.state === "unknown";
-                const isTerminal = ["completed", "cancelled", "failed", "unconfirmed"].includes(
-                  status.state,
-                );
+                const isTerminal = isTerminalState(status.state);
                 if (
                   candidate.state === nextState &&
                   candidate.statusUnavailable === nextUnavailable &&

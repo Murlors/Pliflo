@@ -11,7 +11,6 @@ import { createRecordedCanvas, recordingPage } from "./canvas-pdf";
 import { documentFonts } from "./document-fonts";
 
 const A4 = { widthPt: 595.28, heightPt: 841.89 };
-const LETTER = { widthPt: 612, heightPt: 792 };
 const RENDER_DPI = 144;
 const EMU_PER_POINT = 12_700;
 
@@ -259,15 +258,14 @@ async function renderXlsx(
           ? nativeScale
           : options.xlsxScale === "fit-page"
             ? fitWorksheetPage(
-                sheet,
-                used.rows,
-                used.cols,
+                colPixels,
+                rPixels,
                 innerWidth,
                 innerHeight,
                 maxFitScale,
                 showHeaders,
               )
-            : fitWorksheetWidth(sheet, used.cols, innerWidth, maxFitScale, showHeaders);
+            : fitWorksheetWidth(colPixels, innerWidth, maxFitScale, showHeaders);
 
       const headerW = Math.round(ROW_HEADER_PX * cellScale);
       const headerH = Math.round(COL_HEADER_PX * cellScale);
@@ -278,7 +276,7 @@ async function renderXlsx(
         sliceWidthPx?: number;
       }> =
         options.xlsxScale === "actual"
-          ? worksheetColumnPages(sheet, used.cols, innerWidth, nativeScale, showHeaders)
+          ? worksheetColumnPages(sheet, used.cols, innerWidth, nativeScale, showHeaders, colPixels)
           : [{ col: 1, cols: used.cols }];
 
       // 自动沿用原表冻结首行作为跨页重复表头（fit-page 本身单页全显，无需冻结分栏）。
@@ -485,8 +483,4 @@ export async function cleanupGeneratedDocument(
       // Bounded retries keep removal responsive when a lock persists.
     }
   }
-}
-
-export function paperForMedia(media: string) {
-  return media.toLowerCase().includes("letter") ? LETTER : A4;
 }

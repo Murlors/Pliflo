@@ -141,8 +141,9 @@ export function worksheetColumnPages(
   available: number,
   scale = 1,
   includeRowHeader = false,
+  precomputedColPixels?: readonly number[],
 ): WorksheetColumnPage[] {
-  const pixels = columnBasePixels(sheet, columns);
+  const pixels = precomputedColPixels ?? columnBasePixels(sheet, columns);
   const headerPx = includeRowHeader ? Math.round(ROW_HEADER_PX * scale) : 0;
   const budget = Math.max(1, available - headerPx);
   const pages: WorksheetColumnPage[] = [];
@@ -179,41 +180,7 @@ export function worksheetColumnPages(
   return pages;
 }
 
-/** 计算将工作表宽度缩放进可打印内容宽度的最大比例；窄表允许在 maxScale 内适度放大。 */
-export function fitWorksheetWidth(
-  sheet: Worksheet,
-  columns: number,
-  availableWidth: number,
-  maxScale = 1,
-  includeRowHeader = false,
-): number {
-  const pixels = columnBasePixels(sheet, columns);
-  if (worksheetRenderWidth(pixels, maxScale, includeRowHeader) <= availableWidth) return maxScale;
-  let low = 0;
-  let high = maxScale;
-  for (let i = 0; i < 40; i += 1) {
-    const mid = (low + high) / 2;
-    if (worksheetRenderWidth(pixels, mid, includeRowHeader) <= availableWidth) low = mid;
-    else high = mid;
-  }
-  return low;
-}
-
-/** 计算将整个工作表（宽与高同时约束）缩放进单页的最大比例。 */
-export function fitWorksheetPage(
-  sheet: Worksheet,
-  rows: number,
-  columns: number,
-  availableWidth: number,
-  availableHeight: number,
-  maxScale = 1,
-  includeHeaders = false,
-): number {
-  const colPixels = columnBasePixels(sheet, columns);
-  const rPixels = rowBasePixels(sheet, rows);
-  const fits = (scale: number) =>
-    worksheetRenderWidth(colPixels, scale, includeHeaders) <= availableWidth &&
-    worksheetRenderHeight(rPixels, scale, includeHeaders) <= availableHeight;
+function findMaxScale(maxScale: number, fits: (scale: number) => boolean): number {
   if (fits(maxScale)) return maxScale;
   let low = 0;
   let high = maxScale;
@@ -223,4 +190,34 @@ export function fitWorksheetPage(
     else high = mid;
   }
   return low;
+}
+
+/** 计算将工作表宽度缩放进可打印内容宽度的最大比例；窄表允许在 maxScale 内适度放大。 */
+export function fitWorksheetWidth(
+  colPixels: readonly number[],
+  availableWidth: number,
+  maxScale = 1,
+  includeRowHeader = false,
+): number {
+  return findMaxScale(
+    maxScale,
+    (scale) => worksheetRenderWidth(colPixels, scale, includeRowHeader) <= availableWidth,
+  );
+}
+
+/** 计算将整个工作表（宽与高同时约束）缩放进单页的最大比例。 */
+export function fitWorksheetPage(
+  colPixels: readonly number[],
+  rowPixels: readonly number[],
+  availableWidth: number,
+  availableHeight: number,
+  maxScale = 1,
+  includeHeaders = false,
+): number {
+  return findMaxScale(
+    maxScale,
+    (scale) =>
+      worksheetRenderWidth(colPixels, scale, includeHeaders) <= availableWidth &&
+      worksheetRenderHeight(rowPixels, scale, includeHeaders) <= availableHeight,
+  );
 }

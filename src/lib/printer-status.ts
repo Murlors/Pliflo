@@ -1,4 +1,13 @@
 import type { COPY } from "../app/i18n";
+import type { PrinterStatus } from "../app/types";
+
+function normalizeReasonKey(reason: string) {
+  return reason.replace(/-(report|warning|error)$/, "");
+}
+
+export function isPrinterOffline(status: PrinterStatus | null): boolean {
+  return status?.reasons.some((reason) => normalizeReasonKey(reason) === "offline") ?? false;
+}
 
 /** 保留无法识别的驱动原因，不从全局缺纸报告推测纸盒编号。 */
 export function describeReasons(reasons: string[], copy: (typeof COPY)[keyof typeof COPY]) {
@@ -7,7 +16,7 @@ export function describeReasons(reasons: string[], copy: (typeof COPY)[keyof typ
       reasons
         .filter((reason) => reason !== "none")
         .map((reason) => {
-          const key = reason.replace(/-(report|warning|error)$/, "");
+          const key = normalizeReasonKey(reason);
           const labels: Record<string, string> = {
             "job-no-longer-in-queue": copy.completionUnconfirmedHint,
             "media-empty": copy.mediaEmpty,

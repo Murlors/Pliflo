@@ -33,6 +33,7 @@ import {
   diffSettings,
   estimatePrintUsage,
   isActiveJob,
+  isTerminalState,
   isValidPageRange,
   normalizeSettingsForCapabilities,
 } from "./lib/print";
@@ -227,9 +228,7 @@ function App() {
 
   useEffect(() => {
     const freshTerminalItems = items.filter(
-      (item) =>
-        ["completed", "cancelled", "failed", "unconfirmed"].includes(item.state) &&
-        !archivedTerminalIdsRef.current.has(item.id),
+      (item) => isTerminalState(item.state) && !archivedTerminalIdsRef.current.has(item.id),
     );
     if (!freshTerminalItems.length) return;
     for (const item of freshTerminalItems) archivedTerminalIdsRef.current.add(item.id);
@@ -248,7 +247,7 @@ function App() {
     const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
     const storedHistory = history.filter(
       (item) =>
-        ["completed", "cancelled", "failed", "unconfirmed"].includes(item.state) &&
+        isTerminalState(item.state) &&
         (preferences.historyRetention === "forever" || (item.finishedAt ?? 0) >= cutoff),
     );
     localStorage.setItem("pliflo-history", JSON.stringify(storedHistory));
@@ -275,9 +274,7 @@ function App() {
                     systemReasons: status.reasons,
                     systemMessage: status.message,
                     error: undefined,
-                    finishedAt: ["completed", "cancelled", "failed", "unconfirmed"].includes(
-                      status.state,
-                    )
+                    finishedAt: isTerminalState(status.state)
                       ? (item.finishedAt ?? Date.now())
                       : undefined,
                   }
@@ -698,7 +695,7 @@ function App() {
           onLocaleChange={setLocale}
           onClearHistory={() => {
             for (const item of items) {
-              if (["completed", "cancelled", "failed", "unconfirmed"].includes(item.state)) {
+              if (isTerminalState(item.state)) {
                 archivedTerminalIdsRef.current.add(item.id);
               }
             }

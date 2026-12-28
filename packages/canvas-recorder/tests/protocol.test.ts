@@ -2,7 +2,6 @@ import { describe, it, expect } from "vite-plus/test";
 import {
   canvasCommand,
   validateCanvasState,
-  validatePageGeometry,
   type CanvasState,
   type CanvasOperation,
   type CanvasCommand,
@@ -32,31 +31,6 @@ function state(): CanvasState {
     shadowColor: "rgba(0, 0, 0, 0)",
   };
 }
-
-describe("page geometry", () => {
-  it("rejects invalid page counts, dimensions and nonfinite geometry", () => {
-    const page = {
-      index: 0,
-      sourcePages: 2,
-      size: { widthPt: 595.28, heightPt: 841.89 },
-      width: 1191,
-      height: 1684,
-    };
-    expect(() => validatePageGeometry(page)).not.toThrow();
-    for (const delta of [
-      { index: -1 },
-      { index: 2 },
-      { sourcePages: 0 },
-      { sourcePages: 1.5 },
-      { width: 0 },
-      { height: 1.5 },
-      { width: NaN },
-      { size: { widthPt: Infinity, heightPt: 10 } },
-    ]) {
-      expect(() => validatePageGeometry({ ...page, ...delta })).toThrow();
-    }
-  });
-});
 
 describe("Canvas wire commands", () => {
   const image = { png: "aGVsbG8=", width: 10, height: 20 };
