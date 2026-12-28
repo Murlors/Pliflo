@@ -19,7 +19,7 @@ The interface is an operational desktop tool first. Visual hierarchy comes from 
 - **Concentric geometry & single-model elevation**:
   - Island `12px`, Card/Row `8px`, Control `6px`, Status/Format chip `5px`.
   - Solid islands and controls separate by crisp `1px` hairlines (no ghost shadows combining wide diffuse blurs with borders); selected queue rows use a clean surface tint and full `1px` accent border without a colored left-edge bar.
-  - Restrained translucency (`backdrop-filter: blur(12px)`) is limited to the floating preview-stage footer capsule, temporary notice bar, and modal dialog backdrop, with solid fallbacks under `prefers-reduced-transparency`.
+  - Floating preview-stage capsules and temporary notice bars use solid `1px`-bordered island surfaces (avoiding unnecessary glassmorphism blur), paired with a subtle scrim backdrop on modal `<dialog>` sheets.
 
 ## Styling Ownership
 
@@ -33,7 +33,7 @@ The interface is an operational desktop tool first. Visual hierarchy comes from 
 1. **Unified titlebar (`40px`)** — platform-aware window drag region (clearing macOS traffic lights on the left), centered live printer selector pill with health indicator, and History / Settings triggers on the right.
 2. **Document queue island (left)** — search, primary Add action, built-in 4-state filter strip (`All`, `Ready`, `Active`, `Issues`), format-coded rows with inline per-file override summaries, reorder controls (`ArrowUp`/`ArrowDown` and `⌥↑`/`⌥↓`), requeue and remove actions.
 3. **Open paper stage (center)** — document title and effective settings summary, shadow-elevated vector PDF preview with optional grayscale preview simulation, preparing skeleton and failure recovery states, and a compact frosted bottom capsule.
-4. **Output console island (right)** — quick presets row (built-in + custom saved presets), explicit Batch vs Current File scope switch with inheritance/override indicator and one-click reset, contextual Document Layout card surfaced automatically for XLSX and image files, graphic paper-flip duplex controls, compact 2-column parameter grid with live page-range validation, collapsible Advanced options, sheet/side estimate and the primary Review Batch CTA.
+4. **Output console island (right)** — quick presets row (built-in + custom saved presets), explicit Batch vs Current File scope switch with inheritance/override indicator and one-click reset, contextual Document Layout card surfaced automatically for XLSX, Markdown and image files, graphic paper-flip duplex controls, compact 2-column parameter grid with live page-range validation, collapsible Advanced options, sheet/side estimate and the primary Review Batch CTA.
 
 ## Typography & Accessibility
 

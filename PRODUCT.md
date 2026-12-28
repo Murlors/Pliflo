@@ -6,7 +6,7 @@
 
 Desktop application. macOS is the supported platform; Windows 11 x64 has an experimental native backend with remaining acceptance gates.
 
-Windows 11 x64 adaptation has MSVC packaging, a private Windows font catalog,
+Windows 11 x64 adaptation has MSVC packaging, DirectWrite system fonts with in-memory document-isolated embedded fonts,
 PDFium/GDI submission and spooler tracking/cancellation. Installer and self-extracting
 portable EXE builds are available. Initial Microsoft Print to PDF submission, tracking
 and cancellation are validated; physical printers still need authorized validation; see [WINDOWS.md](WINDOWS.md). Disappearing jobs without a
@@ -34,7 +34,7 @@ The product is a focused desktop utility used during routine document handling. 
 - Reorder, search, inspect metadata and preview the locally prepared printable document.
 - Batch defaults plus per-file print settings.
 - Office formats use local `@silurus/ooxml` (with legacy Office plugin) layout/rendering → Canvas recording → pure-Rust `krilla` + `parley` PDF generation before entering the shared print path.
-- XLSX/XLS supports visible-sheet selection and pragmatic used-range pagination with fit-width or 100% scaling. It does not promise complete Excel print-area/page-layout fidelity.
+- XLSX/XLS supports visible-sheet selection, pragmatic used-range pagination with fit-width, fit-page or 100% scaling (including horizontal slicing for columns wider than the page), landscape/portrait orientation, optional row/column headers, and automatic repetition of frozen header rows. It does not promise complete Excel print-area/page-layout fidelity.
 - Markdown renders natively in Rust (`pulldown-cmark` + `parley` + `krilla`) with rich inline formatting, multi-page code blocks and tables. Remote Markdown images are not fetched; local relative images and inline `data:image/*` images may be embedded during preparation.
 - Images render natively in Rust (zero-reencode embedding for PNG/JPEG/GIF/WebP plus uncompressed 24/32-bit BMP) with fit-page and actual-size (96 DPI) modes.
 - Generated printable artifacts are ephemeral, stay under Pliflo-owned system-temp storage, and are regenerated from the source after an unfinished batch is restored.

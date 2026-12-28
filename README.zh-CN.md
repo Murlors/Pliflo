@@ -8,15 +8,7 @@
 
 Pliflo 是一款在本机处理文档的桌面批量打印工具，使用 Tauri 2、React、TypeScript 和 Vite+ 构建。导入多个文件后，可以统一预览、排序、设置打印参数，再将每个文档作为独立任务提交给系统。
 
-目前发布版支持 **macOS**。Windows 11 x64 正在适配，已加入 MSVC 原生库打包、独立字体配置，以及 PDFium/GDI 提交、任务跟踪和取消代码；已完成 Microsoft Print to PDF 的首次提交、状态跟踪及取消验证；物理打印仍未验证，不能视为已支持的发布平台。提供 NSIS 安装包和免安装单 EXE：后者自动释放 DLL、启动应用，并在正常退出后清理，自解压会增加启动时间；仍需要系统 WebView2。构建环境、NSIS、WebView2 联网安装与待验证项目见 [Windows 开发与验证](WINDOWS.md)。文档不上传到服务器，应用不依赖云端转换服务。
-
-下拉选择框使用统一的明暗主题样式，支持键盘导航、输入定位及选中标记。
-
-Windows 开发版会将缺失文件单独标为失败，并对预览占用的临时文件做有限次数清理重试。免安装版采用更快的解压方式，完整第三方声明保存在 `third-party.zip` 中；实测数据及限制见 [Windows 验证记录](WINDOWS.md)。
-
-Windows 转换已去除每份文档重复创建但未使用的原生字体映射，并在每页编码后释放 Canvas 记录资源。Markdown 长段落、引用、代码块和超高表格行支持跨页；无法解析或加密的 PDF 单独标为失败。合成文档回归与连续批次内存实测见 [WINDOWS.md](WINDOWS.md)，WebView2 的瞬时内存峰值仍需继续优化。
-
-Markdown 本地图片支持 Windows 路径分隔符和 URL 编码文件名，段落内的图片也会保留；远程图片仍不加载。
+目前发布版支持 **macOS**。Windows 11 x64 实验版提供 MSVC 原生打包、本地 DirectWrite 字体，以及 PDFium/GDI 提交、任务跟踪和取消；已完成 Microsoft Print to PDF 的首次提交、状态跟踪及取消验证，但物理打印仍未验证，不能视为已支持的发布平台。提供 NSIS 安装包和免安装单 EXE（自解压启动并在正常退出后清理，仍需系统 WebView2），构建环境与待验证项见 [Windows 开发与验证](WINDOWS.md)。文档不上传到服务器，应用不依赖云端转换服务。
 
 ## 下载与安装
 
@@ -48,14 +40,14 @@ Windows 11 x64 实验版提供 `x64-setup.exe` 安装器和 `x64-portable.exe` �
 
 ## 支持的格式与边界
 
-| 格式                                | 本地处理方式                                                                                      |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------- |
-| PDF                                 | 直接使用原文件（macOS 通过 CoreGraphics 快速读取页数，其余平台使用 `lopdf`）                      |
-| DOCX / DOC                          | 通过 `@silurus/ooxml`（含旧版 Office 插件）解析和分页，生成临时矢量 PDF                           |
-| PPTX / PPT                          | 通过 `@silurus/ooxml`（含旧版 Office 插件）渲染幻灯片，保留幻灯片页面尺寸                         |
-| XLSX / XLS                          | 支持可见工作表选择，以及适应纸宽或 100% 比例分页（`src/lib/xlsx-fit.ts`）                         |
-| Markdown                            | 纯 Rust 原生排版（`pulldown-cmark` + `parley` + `krilla`），支持富文本、跨页代码块/表格与本地图片 |
-| PNG / JPG / JPEG / WebP / GIF / BMP | 纯 Rust 原生直出 PDF（PNG/JPEG/GIF/WebP 零重编码 + 24/32 位 BMP），支持适应纸张或 96 DPI 实际大小 |
+| 格式                                | 本地处理方式                                                                                                |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| PDF                                 | 直接使用原文件（macOS 通过 CoreGraphics 快速读取页数，其余平台使用 `lopdf`）                                |
+| DOCX / DOC                          | 通过 `@silurus/ooxml`（含旧版 Office 插件）解析和分页，生成临时矢量 PDF                                     |
+| PPTX / PPT                          | 通过 `@silurus/ooxml`（含旧版 Office 插件）渲染幻灯片，保留幻灯片页面尺寸                                   |
+| XLSX / XLS                          | 支持可见工作表选择、适应页宽/适应整页/100% 缩放、横纵向与行列标开关（`src/lib/xlsx-fit.ts`）                |
+| Markdown                            | 纯 Rust 原生排版（`pulldown-cmark` + `parley` + `krilla`），支持富文本、跨页代码块/表格、本地图片与密度切换 |
+| PNG / JPG / JPEG / WebP / GIF / BMP | 纯 Rust 原生直出 PDF（PNG/JPEG/GIF/WebP 零重编码 + 24/32 位 BMP），支持适应纸张或 96 DPI 实际大小           |
 
 Office 文档使用以下链路：
 
@@ -66,7 +58,7 @@ Office 文档使用以下链路：
 
 Markdown 与图片跳过 WebView 排版，直接由 `src-tauri/src/native_docs/` 在后台线程生成临时矢量 PDF。支持的文字、曲线、渐变和矢量内容会保留在 PDF 中，不是把整页转成图片。页面与嵌入的 PNG 图片通过二进制 IPC 逐页传输并写入临时目录；文档按顺序准备，过期结果会丢弃，恢复批次时从原文件重新生成临时产物。原生取消在页面之间检查，不支持的 Canvas 操作会明确报错。
 
-XLSX 采用已用区域和缩放模型，支持纵向分页，100% 模式还会按完整列横向分页；单列超过纸宽时明确报错，请改用适应纸宽。此模型**不等同于完整 Excel 打印引擎**，不保证还原打印区域、重复标题及全部页面布局功能。图片缺少可靠物理尺寸信息时，实际大小按 96 DPI 计算。Markdown 不下载远程图片，可以读取本地相对路径图片。
+XLSX 采用已用区域和缩放模型，支持可见工作表选择、适应页宽 / 适应整页 / 100% 比例、纸张横纵向、可选行号列标及冻结首行跨页重复；纵向分页并在 100% 模式下按列横向分页（单列超过纸宽时自动按页宽水平切片续打）。此模型**不等同于完整 Excel 打印引擎**，不保证还原打印区域、自定义打印标题及全部页面布局功能。图片缺少可靠物理尺寸信息时，实际大小按 96 DPI 计算。Markdown 不下载远程图片，可以读取本地相对路径图片。
 
 应用不附带字体。缺失字体的回退可能影响中文排版、字重或换行；请检查生成的 PDF，不承诺与 Word、WPS、Excel 像素级一致。
 
@@ -78,7 +70,7 @@ macOS 打印使用 `lp`、`lpstat`、`lpoptions` 和系统 libcups。提交成�
 
 ## 本地开发
 
-需要 macOS、Rust 1.96+、Bun 1.4+ 与 Tauri 2 系统开发环境，**无需安装 Homebrew Cairo/Pango 或任何外部 C/C++ 动态库**。CI 使用的 Bun 版本见 `package.json` 和发布工作流。
+需要 macOS、Rust 1.96+、Bun 1.5.0 与 Tauri 2 系统开发环境，**无需安装 Homebrew Cairo/Pango 或任何外部 C/C++ 动态库**。CI 使用的 Bun 版本见 `package.json` 和发布工作流。
 
 ```bash
 bun install --frozen-lockfile
@@ -131,7 +123,7 @@ vp run desktop:build --app-only
 
 不要通过修改版本声明假装支持旧系统，也不要用裸 `tauri build` 替代包含校验与声明打包的脚本。Bun/Node 是构建工具，不随应用附带。
 
-自动 CI 仅在推送 `v*` 标签时构建发布；普通分支提交和 PR 不触发检查。发布时保留前端检查、协议测试、Release 模式原生测试和签名验证，成功后仅上传两种架构的 DMG。没有 Rust 构建缓存读写或后台预热任务。
+自动 CI 仅在推送 `v*` 标签时构建发布（也可手动在分支上触发验证构建且不上传产物）；普通分支提交和 PR 不触发检查。发布工作流在单台 `macos-26` Runner 串行构建 Apple Silicon 与 Intel 双架构 DMG，并并行在 `windows-2025` 构建 Windows x64 实验版安装器与免安装 EXE，通过前端检查、协议/生命周期/打包测试、`rustfmt`、`clippy -D warnings`、原生单测和签名验证后上传至草稿 Release（工作流内使用 Rust 构建缓存，无后台预热任务）。
 
 `APPLE_SIGNING_IDENTITY` 可指定签名身份，默认临时签名不等于 Developer ID 签名或 Apple 公证。公开发布标题、说明及标签注释使用英文，Commit 使用中文 Conventional Commit。版本发布步骤见 [贡献指南](CONTRIBUTING.md)。
 

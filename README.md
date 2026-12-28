@@ -13,21 +13,9 @@ English | [简体中文](README.zh-CN.md)
 Pliflo is a local-first document batch printing app built with **Tauri 2 + React + TypeScript + Vite+**. It is designed for people who regularly print groups of PDFs, Office documents, Markdown files and images and want a faster workflow than opening and configuring every document one by one.
 
 The supported platform is **macOS**. **Windows 11 x64 preview** packages provide
-MSVC native packaging, local fonts and PDFium/GDI submission, tracking and cancellation.
+MSVC native packaging, local DirectWrite fonts and PDFium/GDI submission, tracking and cancellation.
 Initial Microsoft Print to PDF submission, status tracking and cancellation have been validated; physical printer output remains unverified. See [Windows development and validation](WINDOWS.md)
 for build requirements and acceptance gates; Windows remains experimental.
-
-Dropdown menus share the app’s light/dark styling and support keyboard navigation, type-ahead and visible selection.
-
-Windows development builds isolate missing inputs as failed queue items and retry briefly locked preview artifacts. Portable launchers use faster compression and keep all third-party notices in `third-party.zip`; see [measured results and limits](WINDOWS.md).
-
-Windows conversion now avoids constructing an unused native font map for each
-document, and releases Canvas recording resources after each encoded page.
-Markdown paragraphs, quotations, code blocks and oversized table rows paginate
-across pages; unreadable/encrypted PDFs fail individually. Synthetic regression
-and repeated-batch memory measurements are documented in [WINDOWS.md](WINDOWS.md).
-Local Markdown images support Windows separators and URL-encoded filenames,
-including images inside paragraphs; remote images remain excluded.
 
 ## Download and install
 
@@ -65,18 +53,18 @@ Pliflo does not upload documents or require a server. Inspection, conversion, pr
 
 ## Supported document formats
 
-| Format                              | Local preparation strategy                                                                                                                   |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| PDF                                 | Used directly as the printable document (fast page count via CoreGraphics on macOS, `lopdf` elsewhere)                                       |
-| DOCX / DOC                          | Parsed and paginated locally with `@silurus/ooxml` (plus legacy Office plugin), then rendered to a temporary vector PDF                      |
-| PPTX / PPT                          | Slides rendered locally with `@silurus/ooxml` (plus legacy Office plugin), preserving slide page size in the temp PDF                        |
-| XLSX / XLS                          | Worksheets rendered locally with `@silurus/ooxml`; Pliflo provides sheet selection plus fit-width or 100% pagination (`src/lib/xlsx-fit.ts`) |
-| Markdown                            | Rendered natively in Rust (`pulldown-cmark` + `parley` + `krilla`) with inline styles, multi-page code blocks, tables and local images       |
-| PNG / JPG / JPEG / WebP / GIF / BMP | Rendered natively in Rust (`krilla`: zero-reencode PNG/JPEG/GIF/WebP + 24/32-bit BMP) with fit-page or actual-size (96 DPI) behavior         |
+| Format                              | Local preparation strategy                                                                                                                                                  |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PDF                                 | Used directly as the printable document (fast page count via CoreGraphics on macOS, `lopdf` elsewhere)                                                                      |
+| DOCX / DOC                          | Parsed and paginated locally with `@silurus/ooxml` (plus legacy Office plugin), then rendered to a temporary vector PDF                                                     |
+| PPTX / PPT                          | Slides rendered locally with `@silurus/ooxml` (plus legacy Office plugin), preserving slide page size in the temp PDF                                                       |
+| XLSX / XLS                          | Worksheets rendered locally with `@silurus/ooxml`; Pliflo provides sheet selection, fit-width/fit-page/100% scaling, orientation and header toggles (`src/lib/xlsx-fit.ts`) |
+| Markdown                            | Rendered natively in Rust (`pulldown-cmark` + `parley` + `krilla`) with inline styles, multi-page code blocks, tables, local images and density toggle                      |
+| PNG / JPG / JPEG / WebP / GIF / BMP | Rendered natively in Rust (`krilla`: zero-reencode PNG/JPEG/GIF/WebP + 24/32-bit BMP) with fit-page or actual-size (96 DPI) behavior                                        |
 
 Office formats use **source file → WebView layout (`@silurus/ooxml`) → Canvas recording (`@pliflo/canvas-recorder`) → pure-Rust `canvas-pdf-replay` (`krilla` + `parley`) → temporary PDF → preview/settings/queue/CUPS**. Markdown and image files bypass WebView layout entirely and render directly to temporary PDFs in Rust (`src-tauri/src/native_docs/`). Pages and embedded PNG assets travel through binary IPC and are spooled under the system-temp render directory. Documents are prepared one at a time; superseded/cancelled results are discarded and persisted batches rebuild from their original sources. Native cancellation is checked between pages. Complex drawing operations outside the renderer's supported Canvas subset fail visibly rather than silently dropping content.
 
-XLSX printing is intentionally pragmatic rather than an Excel-compatible print engine: it uses the worksheet used range, supports visible-sheet selection, fit-width and 100% scaling, paginates vertically, and splits wide sheets across columns at 100% scale. A single column wider than the page fails explicitly; use fit-width for that sheet. Excel-specific print areas, repeating print titles and every page-layout feature are not currently reproduced. Image “actual size” uses 96 DPI when reliable physical-density metadata is unavailable.
+XLSX printing is intentionally pragmatic rather than an Excel-compatible print engine: it uses the worksheet used range, supports visible-sheet selection, fit-width, fit-page and 100% scaling, landscape/portrait orientation, optional row/column headers, automatic repetition of frozen header rows, vertical pagination, and column splitting at 100% scale (including horizontal slicing when a single column is wider than the page). Excel-specific print areas, custom repeating print titles and every page-layout feature are not currently reproduced. Image “actual size” uses 96 DPI when reliable physical-density metadata is unavailable.
 
 ## Printing model
 
@@ -124,7 +112,7 @@ Requirements:
 
 - macOS for the currently supported native printing path
 - Rust 1.96+ toolchain (for `parley 0.14` / `krilla 0.8`; zero external native libraries required)
-- Bun 1.4+
+- Bun 1.5.0
 - Tauri 2 system prerequisites
 
 Install dependencies:
@@ -203,7 +191,8 @@ The browser regression runs the actual preparation code with an IPC test transpo
 src/
   App.tsx            Application orchestration and state
   app/               Shared app types, defaults and localized copy
-  components/        Queue, preview, print settings and drawers
+  components/        Queue, preview, print settings, shared controls and drawers
+  hooks/             Stateful queue, printer, polling, modal and shortcut hooks
   lib/               Document preparation, printing estimates and local persistence
   styles/            Tokens, globals and semantic component styles
 src-tauri/
@@ -231,14 +220,14 @@ DESIGN.md            Visual direction and interaction notes
 
 ## Releases
 
-Tags matching `v*` trigger the GitHub Actions release workflow. Apple Silicon and Intel packages are built on separate native runners and upload architecture-specific DMGs; the app bundle remains a local build artifact. Validate both architectures and dependency licenses before tagging a release.
+Tags matching `v*` trigger the GitHub Actions release workflow (which can also be dispatched manually on a branch to validate builds without uploading assets). Apple Silicon and Intel macOS packages are built sequentially on a `macos-26` runner alongside a `windows-2025` x64 job, uploading architecture-specific DMGs and experimental Windows x64 NSIS/portable EXEs to a draft GitHub Release. Validate all architectures and dependency licenses before tagging a release.
 
 Only tag-triggered release CI runs automatically; ordinary branch pushes and pull
 requests do not start CI. Run the development checks locally before publishing.
-Release jobs retain frontend checks, protocol tests and signature verification,
-and build and test native code with the release profile before uploading. They
-do not restore or save Rust build caches; there is no background cache-warming
-workflow.
+Release jobs run frontend checks, protocol/lifecycle/packaging tests, Rust formatting,
+`clippy -D warnings`, native unit tests and signature verification before uploading,
+and reuse Rust build caches within the release workflow (with no background
+cache-warming workflow).
 
 Builds use ad-hoc signing unless `APPLE_SIGNING_IDENTITY` is configured. Packaging verifies the complete app signature; ad-hoc signing is not Developer ID signing or notarization, so downloaded builds may still show Gatekeeper warnings.
 
