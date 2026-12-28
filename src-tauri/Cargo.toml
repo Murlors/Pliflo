@@ -1,6 +1,6 @@
 [package]
 name = "pliflo"
-version = "2.0.0"
+version = "2.0.1"
 description = "A focused local document batch printing desktop app"
 authors = ["Pliflo"]
 edition = "2021"
