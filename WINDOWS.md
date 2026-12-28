@@ -195,10 +195,10 @@ same-file comparison, clean-machine/missing-WebView2 installation and broader lo
 file/long-path tests remain unverified. The following continuation adds PDFium and
 job operations; the authorized virtual-printer results below supersede the earlier submission gap. Physical output remains unverified.
 
-Repeat integration with `bun scripts/check-windows-webview.ts <exe> <fixtures...>`.
-It refuses print mutations, imports via the app drag-drop event boundary, and writes
-PDFs, screenshot and JSON results into a fresh system-temp directory. This does not
-test the operating system's drag gesture or file-picker UI.
+Note: the one-off local WebView2 CDP harness scripts used for the historical
+Windows measurements below were retired after the v2.0 pure-Rust migration; use
+`scripts/generate-render-fixtures.py` with `vp run test:rendering` for ongoing
+synthetic rendering checks.
 
 ## Printing and portable continuation
 
@@ -335,14 +335,6 @@ verified byte-for-byte inside `third-party.zip`, reducing extraction to one noti
 archive instead of hundreds of small files. Windows Explorer opens that archive.
 The launcher still deletes its payload on normal exit.
 
-Reproduce launch measurements with
-`bun scripts/check-windows-startup.ts <portable-exe> 3`.
-The integration script `check-windows-webview.ts` accepts
-`PLIFLO_EXPECT_FAILED` as semicolon-separated fixture basenames (default:
-`corrupt.docx`). Set `PLIFLO_MEMORY_PYTHON` to a development Python executable to
-sample the process tree with `sample-windows-memory.py` (standard library only).
-These tools do not submit jobs. Reports, profiles and PDFs stay in system temp.
-
 Final verification: 42 default native tests and six lifecycle/cleanup tests passed;
 `check`, `check:native`, formatting and `git diff --check` passed. The final
 16,527,675-byte portable build passed a fresh-profile WebView2 run (3,973-ms startup)
@@ -409,15 +401,6 @@ checks; paragraph/linked images preserve their position relative to surrounding
 text. Remote, data and parent-directory image references remain excluded. Failed
 PDF parsing, encryption and zero readable pages are reported as individual file
 failures instead of silently returning an unknown page count.
-
-Use `generate-regression-fixtures.py`, `check-windows-webview.ts` and
-`check-regression-pdfs.py` as described in [CONTRIBUTING.md](CONTRIBUTING.md).
-The validator checks content markers, page counts, MediaBox sizes, embedded image
-counts and text outside the page. Rendered pages must also be inspected visually;
-marker checks alone cannot detect all overlap, clipping or Office fidelity errors.
-Original-source hashes are checked after the WebView2 run, and session/portable
-extraction cleanup is asserted. `check-windows-cycles.ts` repeats three batches
-and records normal heap snapshots separately from diagnostic forced GC.
 
 Native verification passed 44 tests (four hardware/explicit integration tests
 remain ignored), eight protocol tests, six lifecycle/cleanup tests and the actual
