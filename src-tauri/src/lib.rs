@@ -142,11 +142,19 @@ fn inspect_files_sync(paths: Vec<String>) -> Result<Vec<FileInfo>, String> {
         .collect()
 }
 
+pub(crate) async fn run_blocking<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 async fn inspect_files(paths: Vec<String>) -> Result<Vec<FileInfo>, String> {
-    tauri::async_runtime::spawn_blocking(move || inspect_files_sync(paths))
-        .await
-        .map_err(|e| e.to_string())?
+    run_blocking(move || inspect_files_sync(paths)).await
 }
 
 fn read_local_file_sync(path: &str) -> Result<Vec<u8>, String> {
@@ -161,9 +169,7 @@ fn read_local_file_sync(path: &str) -> Result<Vec<u8>, String> {
 
 #[tauri::command]
 async fn read_local_file(path: String) -> Result<tauri::ipc::Response, String> {
-    let bytes = tauri::async_runtime::spawn_blocking(move || read_local_file_sync(&path))
-        .await
-        .map_err(|e| e.to_string())??;
+    let bytes = run_blocking(move || read_local_file_sync(&path)).await?;
     Ok(tauri::ipc::Response::new(bytes))
 }
 
@@ -410,111 +416,78 @@ fn inspect_pdfs_sync(paths: Vec<String>) -> Result<Vec<PdfInfo>, String> {
 
 #[tauri::command]
 async fn inspect_pdfs(paths: Vec<String>) -> Result<Vec<PdfInfo>, String> {
-    tauri::async_runtime::spawn_blocking(move || inspect_pdfs_sync(paths))
-        .await
-        .map_err(|e| e.to_string())?
+    run_blocking(move || inspect_pdfs_sync(paths)).await
 }
 
-#[cfg(target_os = "macos")]
 #[tauri::command]
 async fn list_printers() -> Result<Vec<PrinterInfo>, String> {
-    tauri::async_runtime::spawn_blocking(macos_print::list)
-        .await
-        .map_err(|e| e.to_string())?
+    #[cfg(target_os = "macos")]
+    {
+        run_blocking(macos_print::list).await
+    }
+    #[cfg(target_os = "windows")]
+    {
+        run_blocking(windows_print::list).await
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        Err("Printer discovery is implemented for macOS in this release.".to_string())
+    }
 }
 
-#[cfg(target_os = "windows")]
-#[tauri::command]
-async fn list_printers() -> Result<Vec<PrinterInfo>, String> {
-    tauri::async_runtime::spawn_blocking(windows_print::list)
-        .await
-        .map_err(|error| error.to_string())?
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-#[tauri::command]
-fn list_printers() -> Result<Vec<PrinterInfo>, String> {
-    Err("Printer discovery is implemented for macOS in this release.".to_string())
-}
-
-#[cfg(target_os = "macos")]
 #[tauri::command]
 async fn get_printer_capabilities(printer: String) -> Result<PrinterCapabilities, String> {
-    tauri::async_runtime::spawn_blocking(move || macos_print::capabilities(&printer))
-        .await
-        .map_err(|e| e.to_string())?
+    #[cfg(target_os = "macos")]
+    {
+        run_blocking(move || macos_print::capabilities(&printer)).await
+    }
+    #[cfg(target_os = "windows")]
+    {
+        run_blocking(move || windows_print::capabilities(&printer)).await
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = printer;
+        Ok(PrinterCapabilities::default())
+    }
 }
 
-#[cfg(target_os = "windows")]
-#[tauri::command]
-async fn get_printer_capabilities(printer: String) -> Result<PrinterCapabilities, String> {
-    tauri::async_runtime::spawn_blocking(move || windows_print::capabilities(&printer))
-        .await
-        .map_err(|error| error.to_string())?
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-#[tauri::command]
-fn get_printer_capabilities(_printer: String) -> Result<PrinterCapabilities, String> {
-    Ok(PrinterCapabilities::default())
-}
-
-#[cfg(target_os = "macos")]
 #[tauri::command]
 async fn submit_print_job(
     path: String,
     printer: String,
     settings: PrintSettings,
 ) -> Result<SubmitResult, String> {
-    tauri::async_runtime::spawn_blocking(move || macos_print::submit(&path, &printer, &settings))
-        .await
-        .map_err(|e| e.to_string())?
+    #[cfg(target_os = "macos")]
+    {
+        run_blocking(move || macos_print::submit(&path, &printer, &settings)).await
+    }
+    #[cfg(target_os = "windows")]
+    {
+        run_blocking(move || windows_print::submit(path, printer, settings)).await
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (path, printer, settings);
+        Err("PDF print submission is not yet enabled on this platform.".to_string())
+    }
 }
 
-#[cfg(target_os = "windows")]
-#[tauri::command]
-async fn submit_print_job(
-    path: String,
-    printer: String,
-    settings: PrintSettings,
-) -> Result<SubmitResult, String> {
-    tauri::async_runtime::spawn_blocking(move || windows_print::submit(path, printer, settings))
-        .await
-        .map_err(|error| error.to_string())?
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-#[tauri::command]
-fn submit_print_job(
-    path: String,
-    printer: String,
-    settings: PrintSettings,
-) -> Result<SubmitResult, String> {
-    let _ = (path, printer, settings);
-    Err("PDF print submission is not yet enabled on this platform.".to_string())
-}
-
-#[cfg(target_os = "macos")]
 #[tauri::command]
 async fn cancel_print_job(job_id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || macos_print::cancel(&job_id))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-#[cfg(target_os = "windows")]
-#[tauri::command]
-async fn cancel_print_job(job_id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || windows_print::cancel(&job_id))
-        .await
-        .map_err(|error| error.to_string())?
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-#[tauri::command]
-fn cancel_print_job(job_id: String) -> Result<(), String> {
-    let _ = job_id;
-    Err("Job cancellation is implemented for macOS in this release.".to_string())
+    #[cfg(target_os = "macos")]
+    {
+        run_blocking(move || macos_print::cancel(&job_id)).await
+    }
+    #[cfg(target_os = "windows")]
+    {
+        run_blocking(move || windows_print::cancel(&job_id)).await
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = job_id;
+        Err("Job cancellation is implemented for macOS in this release.".to_string())
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

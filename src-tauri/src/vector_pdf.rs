@@ -26,13 +26,12 @@ pub(crate) async fn append_vector_pdf_page(request: tauri::ipc::Request<'_>) -> 
     {
         return Err("Invalid render session identifier".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::run_blocking(move || {
         let path = crate::rendered_root().join(session);
         let dir = checked_render_session(path.to_str().ok_or("Invalid render path")?)?;
         append_page(&dir, index, &bytes)
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 fn append_page(dir: &Path, index: usize, bytes: &[u8]) -> Result<(), String> {
@@ -127,9 +126,7 @@ pub(crate) async fn finalize_vector_pdf(
     count: usize,
 ) -> Result<FinalizeVectorPdfResult, String> {
     let dir = checked_render_session(&session)?;
-    tauri::async_runtime::spawn_blocking(move || finish(&dir, count))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::run_blocking(move || finish(&dir, count)).await
 }
 
 /// 只设置取消标记；绘图线程结束后再由调用方清理，避免删除仍在使用的文件。

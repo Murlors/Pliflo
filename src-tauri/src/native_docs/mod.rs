@@ -36,15 +36,13 @@ pub(crate) fn write_pdf_artifact(dir: &Path, pdf_bytes: &[u8]) -> Result<String>
     Ok(output.to_string_lossy().into_owned())
 }
 
-#[tauri::command]
-pub(crate) async fn render_image_pdf(
-    path: String,
-    sizing: String,
-) -> Result<NativePdfResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+async fn render_in_session<F>(render: F) -> Result<NativePdfResult, String>
+where
+    F: FnOnce(&Path) -> Result<NativePdfResult> + Send + 'static,
+{
+    crate::run_blocking(move || {
         let dir = crate::create_rendered_dir()?;
-        let result = image::render_image_to_session(Path::new(&path), &sizing, &dir);
-        match result {
+        match render(&dir) {
             Ok(ok) => Ok(ok),
             Err(err) => {
                 let _ = fs::remove_dir_all(&dir);
@@ -53,7 +51,15 @@ pub(crate) async fn render_image_pdf(
         }
     })
     .await
-    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn render_image_pdf(
+    path: String,
+    sizing: String,
+) -> Result<NativePdfResult, String> {
+    render_in_session(move |dir| image::render_image_to_session(Path::new(&path), &sizing, dir))
+        .await
 }
 
 #[tauri::command]
@@ -61,18 +67,9 @@ pub(crate) async fn render_markdown_pdf(
     path: String,
     density: Option<String>,
 ) -> Result<NativePdfResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let dir = crate::create_rendered_dir()?;
+    render_in_session(move |dir| {
         let compact = density.as_deref() == Some("compact");
-        let result = markdown::render_markdown_to_session(Path::new(&path), compact, &dir);
-        match result {
-            Ok(ok) => Ok(ok),
-            Err(err) => {
-                let _ = fs::remove_dir_all(&dir);
-                Err(format!("{err:#}"))
-            }
-        }
+        markdown::render_markdown_to_session(Path::new(&path), compact, dir)
     })
     .await
-    .map_err(|e| e.to_string())?
 }

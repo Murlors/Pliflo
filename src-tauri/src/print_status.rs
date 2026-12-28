@@ -206,15 +206,11 @@ mod cups {
 pub async fn get_printer_status(printer: String) -> Result<PrintStatus, String> {
     #[cfg(target_os = "macos")]
     {
-        tauri::async_runtime::spawn_blocking(move || cups::printer(&printer))
-            .await
-            .map_err(|e| e.to_string())?
+        crate::run_blocking(move || cups::printer(&printer)).await
     }
     #[cfg(target_os = "windows")]
     {
-        tauri::async_runtime::spawn_blocking(move || crate::windows_print::status(&printer))
-            .await
-            .map_err(|error| error.to_string())?
+        crate::run_blocking(move || crate::windows_print::status(&printer)).await
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
@@ -227,15 +223,11 @@ pub async fn get_printer_status(printer: String) -> Result<PrintStatus, String> 
 pub async fn get_print_job_status(job_id: String) -> Result<PrintStatus, String> {
     #[cfg(target_os = "macos")]
     {
-        tauri::async_runtime::spawn_blocking(move || cups::job(&job_id))
-            .await
-            .map_err(|e| e.to_string())?
+        crate::run_blocking(move || cups::job(&job_id)).await
     }
     #[cfg(target_os = "windows")]
     {
-        tauri::async_runtime::spawn_blocking(move || crate::windows_print::job(&job_id))
-            .await
-            .map_err(|error| error.to_string())?
+        crate::run_blocking(move || crate::windows_print::job(&job_id)).await
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
